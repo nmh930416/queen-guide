@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>재료 가격</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#f5f9f8;color:#173530;font:15px system-ui,sans-serif}
+  main{padding:clamp(12px,3vw,24px)}h1{margin:0 0 4px;font-size:1.6rem}p{margin:5px 0 12px}
+  header{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .muted{color:#4f6964}input,button{font:inherit;border-radius:7px;padding:7px 9px}
+  input{color:inherit;border:1px solid #aebfbb;background:white}
+  input[type=search]{width:min(15rem,100%)}button{background:#14544d;color:white;border:0;cursor:pointer}
+  button:disabled{opacity:.62;cursor:wait}a{color:#14544d}
+  .table{overflow:auto;border:1px solid #cbdad6;border-radius:9px;max-height:62vh;background:white}
+  table{border-collapse:collapse;width:100%;min-width:615px;font-size:.94rem}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e2ebe9}
+  th{position:sticky;top:0;background:#e0eeea;z-index:1;color:#234d43}
+  tbody tr:nth-child(even){background:#f6faf9}
+  td:nth-child(3),td:nth-child(4){width:115px;text-align:right;font-variant-numeric:tabular-nums}
+  td:nth-child(5){width:110px;white-space:nowrap}td input{width:100%;text-align:right}
+  #status{min-height:1.4em;margin:9px 0 0}#status.error{color:#a12a24}
+</style>
+<main>
+  <header>
+    <div><h1>재료 가격</h1><span class="muted">C1 · 개당 아데나</span></div>
+    <div class="controls">
+      <input id="search" type="search" placeholder="재료명 또는 약자" aria-label="재료명 또는 약자 검색">
+    </div>
+  </header>
+  <form id="prices">
+    <div class="table">
+      <table aria-label="C1 재료 가격"><thead><tr><th>한글 아이템명</th><th>약자 / 영문 아이템명</th><th>서버 매입가</th><th>서버 판매가</th><th>확인일</th></tr></thead>
+      <tbody id="rows"></tbody></table>
+    </div>
+  </form>
+  <p id="status" role="status"></p>
+  <p id="sync" class="muted"></p>
+</main>
+<script>
+"use strict";
+const sheet = "https://docs.google.com/spreadsheets/d/11d4u0tRZWgbj63tljQQERHoG63w57TtYNuTVoNZKpKY/export?format=csv&gid=989157311";
+const saved = [{"ko":"동물뼈조각","en":"AB — Animal Bone","buy":188,"sell":210,"updated":"12.13"},{"ko":"피혁","en":"AS — Animal Skin","buy":309,"sell":330,"updated":"12.22"},{"ko":"흑탄","en":"Coal","buy":380,"sell":510,"updated":"12.26"},{"ko":"엔리아","en":"Enria","buy":null,"sell":null,"updated":null},{"ko":"철광석","en":"IO — Iron Ore","buy":157,"sell":300,"updated":"12.26"},{"ko":"미스릴 원석","en":"MO — Mithril Ore","buy":1001,"sell":null,"updated":null},{"ko":"나무줄기","en":"Stem","buy":110,"sell":null,"updated":null},{"ko":"스웨이드","en":"Suede","buy":null,"sell":null,"updated":null},{"ko":"실","en":"Thread","buy":60,"sell":null,"updated":null},{"ko":"강화실","en":"","buy":250,"sell":null,"updated":null},{"ko":"연마제","en":"VAR — Varnish","buy":401,"sell":450,"updated":"12.22"},{"ko":"질긴끈","en":"BH — Braided Hemp","buy":1500,"sell":null,"updated":"12.17"},{"ko":"거친 뼈가루","en":"CBP — Coarse Bone Powder","buy":null,"sell":null,"updated":null},{"ko":"코크스","en":"Cokes","buy":2400,"sell":2990,"updated":"12.26"},{"ko":"고급 스웨이드","en":"HGS — High Grade Suede","buy":null,"sell":null,"updated":null},{"ko":"가죽","en":"Leather","buy":1600,"sell":null,"updated":"12.17"},{"ko":"미스릴 합금","en":"MA — Mithril Alloy","buy":null,"sell":null,"updated":null},{"ko":"강철","en":"Steel","buy":null,"sell":3400,"updated":"12.26"},{"ko":"강철 거푸집","en":"SM — Steel Mold","buy":null,"sell":null,"updated":null},{"ko":"합성 코크스","en":"SC — Synthetic Cokes","buy":null,"sell":null,"updated":null},{"ko":"결정체 - D그레이드","en":"Dx","buy":590,"sell":600,"updated":"12.26"},{"ko":"결정체 - C그레이드","en":"Cx","buy":null,"sell":2800,"updated":"12.24"},{"ko":"정화의 돌","en":"SOP — Stone of Purity","buy":12500,"sell":15000,"updated":"12.26"},{"ko":"은","en":"Silver","buy":200,"sell":null,"updated":null},{"ko":"저주받은 뼈","en":"CB — Cursed Bone","buy":150,"sell":null,"updated":null},{"ko":"숯","en":"Charcoal","buy":355,"sell":490,"updated":"12.22"},{"ko":"금속섬유","en":"MF — Metallic Fiber","buy":null,"sell":null,"updated":null},{"ko":"무기 강화 주문서 - D그레이드","en":"EWD — Scroll: Enchant Weapon (Grade D)","buy":null,"sell":null,"updated":null},{"ko":"방어구 강화 주문서 - D그레이드","en":"EAD — Scroll: Enchant Armor (Grade D)","buy":null,"sell":null,"updated":null},{"ko":"무기 강화 주문서 - C그레이드","en":"EWC — Scroll: Enchant Weapon (Grade C)","buy":null,"sell":null,"updated":null},{"ko":"방어구 강화 주문서 - C그레이드","en":"EAC — Scroll: Enchant Armor (Grade C)","buy":null,"sell":null,"updated":null}];
+const get = id => document.getElementById(id);
+const number = new Intl.NumberFormat("ko-KR");
+let rendered = [], shown = "", live = false, loading = false;
+function csv(text) {
+  const rows = [[""]];
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], row = rows.at(-1);
+    if (quoted) { if (c !== '"') row[row.length - 1] += c; else if (text[i + 1] === '"') { row[row.length - 1] += c; i++; } else quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === ",") row.push("");
+    else if (c === "\n") rows.push([""]);
+    else if (c !== "\r") row[row.length - 1] += c;
+  }
+  return rows;
+}
+function parse(text) {
+  const rows = csv(text), head = rows.findIndex(row => row[0].trim() === "한글 아이템명" && row[2]?.trim() === "서버 매입가" && row[3]?.trim() === "서버 판매가");
+  if (head < 0) throw Error("머리글");
+  const price = value => { const plain = (value ?? "").replace(/[,\s]/g, ""); return /^\d+$/.test(plain) ? Number(plain) : null; };
+  const result = rows.slice(head + 1).filter(row => row[0].trim() || row[1]?.trim())
+    .map(row => ({ ko: row[0].trim(), en: (row[1] ?? "").trim(), buy: price(row[2]), sell: price(row[3]), updated: (row[4] ?? "").trim() || null }));
+  if (!result.length) throw Error("빈 표");
+  return result;
+}
+function filter() {
+  const query = get("search").value.trim().toLowerCase();
+  for (const row of rendered) row.element.hidden = !row.words.includes(query);
+}
+function render(rows) {
+  if (shown === JSON.stringify(rows)) return;
+  shown = JSON.stringify(rows);
+  get("rows").replaceChildren();
+  rendered = rows.map(item => {
+    const element = get("rows").insertRow();
+    for (const value of [item.ko, item.en, item.buy == null ? "—" : number.format(item.buy), item.sell == null ? "—" : number.format(item.sell), item.updated ?? "—"])
+      element.insertCell().textContent = value;
+    return { element, words: (item.ko + " " + item.en).toLowerCase() };
+  });
+  filter();
+}
+async function refresh() {
+  if (loading) return;
+  loading = true;
+  try {
+    const response = await fetch(sheet, { signal: AbortSignal.timeout(15000), cache: "no-store" });
+    if (!response.ok) throw Error(response.status);
+    render(parse(await response.text()));
+    live = true;
+    get("sync").textContent = "구글 시트 최신 시세";
+  } catch {
+    get("sync").textContent = live ? "구글 시트 연결 지연 · 최근 확인한 시세" : "구글 시트에 연결하지 못해 저장된 시세를 표시합니다.";
+  } finally { loading = false; }
+}
+get("search").addEventListener("input", filter);
+get("prices").addEventListener("submit", event => event.preventDefault());
+render(saved);
+get("sync").textContent = "구글 시트 확인 중";
+void refresh();
+setInterval(() => { if (!document.hidden) void refresh(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void refresh(); });
+</script>
+</html>
