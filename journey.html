@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>길찾기 · 전직</title>
+<style>
+  @font-face{font-family:Pretendard;src:url(pretendard.woff2) format("woff2");font-weight:45 920;font-display:swap}
+  *{box-sizing:border-box}[hidden]{display:none!important}
+  body{margin:0;background:#f5f9f8;color:#173530;font:15px/1.45 Pretendard,system-ui,sans-serif}
+  main{padding:clamp(12px,3vw,24px)}h1{margin:0;font-size:1.5rem}h2{margin:0;font-size:1.15rem}
+  .muted,small{color:#4f6964}small{font-size:.84rem}a{color:#14544d}
+  nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+  nav a{padding:7px 12px;border:1px solid #cbdad6;border-radius:8px;background:white;text-decoration:none}nav a[aria-current]{background:#17443d;color:white}
+  input,select,button{font:inherit;color:inherit;padding:8px 11px;border:1px solid #8fa8a2;border-radius:8px;background:white;max-width:100%}
+  button{cursor:pointer}button:hover{background:#eef6f4}button[aria-pressed=true]{background:#17443d;border-color:#17443d;color:white}button:disabled{opacity:.5;cursor:default}
+  .main{background:#17443d;color:white}.main:hover{background:#205a51}
+  :focus-visible{outline:3px solid #7cbcae;outline-offset:1px}
+  .two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}.two .box:last-child{order:-1}}
+  .box{padding:14px;border:1px solid #cbdad6;border-radius:10px;background:white}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:10px 0}.row label{display:grid;gap:3px;font-size:.84rem;color:#4f6964}
+  svg{display:block;width:100%;height:auto}.stop{cursor:pointer}.stop text{font-size:12px;text-anchor:middle;fill:#2f4b46;paint-order:stroke;stroke:white;stroke-width:4px}
+  .stop.on text{font-weight:700;fill:#14544d}.stop:hover circle{stroke:#17443d;stroke-width:3}
+  ol{margin:0;padding:0;list-style:none}.way li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #e2ebe9}.way b{font-weight:650}
+  .total{margin:10px 0 6px;font-size:1.25rem;font-weight:700}
+  .steps button{display:grid;grid-template-columns:2rem minmax(0,1fr) minmax(0,9.5rem);gap:8px;width:100%;padding:9px 6px;border:0;border-top:1px solid #e2ebe9;border-radius:0;background:none;text-align:left}
+  @media(max-width:560px){.steps button{grid-template-columns:1.4rem minmax(0,1fr) 5.4rem}}
+  .steps button:hover{background:#eef6f4}.steps .done{color:#5d736e;text-decoration:none}.steps .now{background:#fbf4dc}.steps span{overflow-wrap:anywhere}
+</style>
+<main>
+  <nav id="views" aria-label="화면"></nav>
+  <h1 id="title"></h1>
+  <p id="about" class="muted"></p>
+  <div id="view"></div>
+  <p id="source" class="muted"></p>
+</main>
+<script src="journey-data.js"></script>
+<script>
+"use strict";
+const { stops, fares, grounds, classes, quests } = window.QueenJourney;
+const get = id => document.getElementById(id), won = value => new Intl.NumberFormat("ko-KR").format(value);
+const memory = key => { try { return JSON.parse(localStorage.getItem("queen-journey-" + key)); } catch { return null; } };
+const remember = (key, value) => { try { localStorage.setItem("queen-journey-" + key, JSON.stringify(value)); } catch { } };
+function el(tag, options = {}, ...children) {
+  const { className, ...rest } = options, node = Object.assign(document.createElement(tag), rest);
+  if (className) node.className = className;
+  node.append(...children.filter(child => child != null));
+  return node;
+}
+function draw(tag, attributes, ...children) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  node.append(...children);
+  return node;
+}
+// 가장 싼 순서. 값이 같으면 덜 갈아타는 쪽입니다. 길이 없으면 null
+function route(from, to) {
+  const cost = { [from]: 0 }, came = {}, open = new Set([from]);
+  while (open.size) {
+    const here = [...open].reduce((a, b) => cost[b] < cost[a] ? b : a);
+    open.delete(here);
+    if (here === to) break;
+    for (const [a, b, price] of fares) if (a === here) {
+      const next = cost[here] + price * 1000 + 1;
+      if (cost[b] <= next) continue;
+      cost[b] = next; came[b] = [a, b, price]; open.add(b);
+    }
+  }
+  if (cost[to] == null) return null;
+  const way = [];
+  for (let at = to; at !== from; at = came[at][0]) way.unshift(came[at]);
+  return way;
+}
+const known = key => Object.hasOwn(stops, key ?? "") ? key : "";
+let from = known(memory("from")) || "gludin", to = known(memory("to"));
+
+const views = {
+  travel: {
+    title: "텔레포트 최저 비용 길찾기", about: "출발지와 도착지를 고르면 가장 싼 텔레포트 순서를 알려 줍니다. 노선도에서 마을을 누르면 도착지가 바뀝니다.",
+    source: ["요금 자료: ", "https://l2tools.org/c1/tools/teleport-cost", "L2Tools C1", ". 게임 요금과 다를 수 있으며 배편은 넣지 않았습니다."],
+    draw() {
+      remember("from", from); remember("to", to);
+      const way = to ? route(from, to) : null;
+      const names = Object.entries(stops).sort((a, b) => a[1][0].localeCompare(b[1][0], "ko"));
+      const options = () => names.map(([key, stop]) => el("option", { value: key, textContent: stop[0] }));
+      const start = el("select", { onchange: () => { from = start.value; views.travel.draw(); } }, ...options());
+      const goal = el("select", { onchange: () => { to = goal.value.split("/")[0]; views.travel.draw(); } }, el("option", { value: "", textContent: "고르세요" }),
+        el("optgroup", { label: "마을 · 도착지" }, ...options()), el("optgroup", { label: "사냥터 (가까운 도착지로)" }, ...grounds.map(([ko, en, near]) => el("option", { value: near + "/" + en, textContent: ko + " → " + stops[near][0] }))));
+      start.value = from; goal.value = to;
+      const map = draw("svg", { viewBox: "0 0 460 410", role: "group", "aria-label": "텔레포트 노선도" }), line = ([a, b], extra) => draw("line", { x1: stops[a][3], y1: stops[a][4], x2: stops[b][3], y2: stops[b][4], ...extra });
+      map.append(...fares.map(fare => line(fare, { stroke: "#cbdad6", "stroke-width": 1.4 })), ...(way || []).map(hop => line(hop, { stroke: "#c08a1e", "stroke-width": 4, "stroke-linecap": "round" })));
+      for (const [key, [ko, , , x, y, short]] of Object.entries(stops)) {
+        const on = key === from || key === to || way?.some(hop => hop[1] === key), dot = draw("circle", { cx: x, cy: y, r: on ? 7 : 5, fill: key === from ? "#17443d" : on ? "#c08a1e" : "#7f9a94" });
+        const text = draw("text", { x, y: y + 21 }); text.textContent = (key === from ? "출발 " : key === to ? "도착 " : "") + short;
+        const pick = () => { to = key; views.travel.draw(); }, node = draw("g", { class: "stop" + (on ? " on" : ""), role: "button", tabindex: 0, "aria-label": ko + " 도착지로 선택" }, draw("circle", { cx: x, cy: y + 8, r: 24, fill: "transparent" }), dot, text);
+        node.addEventListener("click", pick); node.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } });
+        map.append(node);
+      }
+      const total = !to ? "도착지를 고르세요." : to === from ? "이미 그 마을에 있습니다." : !way ? stops[from][0] + "에는 게이트키퍼가 없습니다." : "합계 " + won(way.reduce((sum, hop) => sum + hop[2], 0)) + " 아데나 · " + way.length + "번 이동";
+      get("view").replaceChildren(el("div", { className: "two" }, el("div", { className: "box" }, map), el("div", { className: "box" },
+        el("div", { className: "row" }, el("label", {}, "출발지", start), el("label", {}, "도착지", goal)),
+        el("button", { type: "button", textContent: "출발 · 도착 바꾸기", disabled: !to, onclick: () => { [from, to] = [to, from]; views.travel.draw(); } }),
+        el("p", { className: "total", textContent: total, role: "status" }),
+        el("ol", { className: "way" }, ...(way || []).map(([, b, price], i) => el("li", {}, el("span", {}, el("b", { textContent: i + 1 + ". " + stops[b][0] }), " ", el("small", { textContent: stops[b][1] })), el("span", { textContent: won(price) })))))));
+    }
+  },
+  transfer: {
+    title: "전직 퀘스트", about: "직업을 고르고, 마친 단계를 누르면 그 단계까지 완료로 저장합니다. 1차 전직은 20레벨, 2차 전직은 40레벨입니다. ‘한 번에 돌기’는 세 퀘스트를 텔레포트 비용이 적게 드는 순서로 섞은 것입니다. 진행은 이 브라우저에만 저장됩니다.",
+    source: ["단계 자료: ", "https://l2hub.info/c1/quests", "L2Hub C1", ". 한글 이름과 팁 참고: ", "https://sorepair.co.kr/L2ClassChange/", "sorepair.co.kr", ". 게임 안내와 다르면 게임을 따르세요."],
+    draw(chosen) {
+      const job = classes.find(item => item.ko === memory("job")) || classes[0], done = memory("done") || {}, key = number => job.ko + "|" + number, count = number => Math.min(done[key(number)] || 0, quests[number].steps.length);
+      const all = !!job.from && (chosen === "all" || !chosen && !!memory("together")), number = job.quests.includes(chosen) ? chosen : job.quests.find(n => count(n) < quests[n].steps.length) || job.quests[0], quest = quests[number];
+      // 보여 줄 단계들 [퀘스트 번호, 단계]. 한 번에 돌기도 퀘스트별 진행을 그대로 씁니다.
+      const spent = {}, turns = all ? [...job.plan].map(i => { const n = job.quests[i]; return [n, spent[n] = (spent[n] ?? -1) + 1]; }) : quest.steps.map((step, i) => [number, i]);
+      const over = ([n, i]) => i < count(n), open = turns.findIndex(turn => !over(turn)), at = open < 0 ? turns.length : open, stepOf = ([n, i]) => quests[n].steps[i];
+      const show = value => { remember("together", value === "all"); views.transfer.draw(value); };
+      const choose = item => { remember("job", item.ko); views.transfer.draw(); };
+      const keep = values => { for (const [n, value] of values) if (value > 0) done[key(n)] = value; else delete done[key(n)]; remember("done", done); views.transfer.draw(all ? "all" : number); };
+      const mark = value => keep(all ? job.quests.map(n => { const size = turns.slice(0, value).filter(turn => turn[0] === n).length; return [n, value > at ? Math.max(size, count(n)) : Math.min(size, count(n))]; }) : [[number, value]]);
+      const last = turns.filter(over).pop();
+      const list = el("select", { onchange: () => choose(classes.find(item => item.ko === list.value)) }, ...[["1차 전직", ""], ["2차 전직", 1]].map(([label, second]) =>
+        el("optgroup", { label }, ...classes.filter(item => item.race === job.race && !!item.from === !!second).map(item => el("option", { value: item.ko, textContent: item.ko + " (" + item.en + ")" })))));
+      list.value = job.ko;
+      const near = at === turns.length ? "" : stepOf(turns[at])[2] || (at ? "" : quests[turns[at][0]].stop);
+      const tab = (text, value, on) => { const button = el("button", { type: "button", textContent: text, onclick: () => show(value) }); button.setAttribute("aria-pressed", on); return button; }, share = (got, size) => got === size ? "완료" : got + "/" + size;
+      get("view").replaceChildren(
+        el("div", { className: "row" }, ...[...new Set(classes.map(item => item.race))].map(race => { const button = el("button", { type: "button", textContent: race, onclick: () => choose(classes.find(item => item.race === race)) }); button.setAttribute("aria-pressed", race === job.race); return button; }), list),
+        el("div", { className: "row" }, ...job.quests.map(n => tab("Lv" + quests[n].level + " " + quests[n].ko + " · " + share(count(n), quests[n].steps.length), n, !all && n === number)),
+          job.from ? tab("Lv39 한 번에 돌기 · " + share(job.quests.reduce((sum, n) => sum + count(n), 0), job.plan.length), "all", all) : null),
+        el("div", { className: "box" }, el("h2", { textContent: all ? job.ko + " 2차 전직 한 번에 돌기" : quest.ko + " (" + quest.en + ")" }), all ? el("p", { className: "muted", textContent: "세 퀘스트를 모두 받을 수 있는 39레벨부터 이 순서로 돌 수 있습니다." }) : el("p", { className: "muted" }, "시작 NPC " + quest.npc + " · " + stops[quest.stop][0] + " 쪽 · ", el("a", { href: "https://l2hub.info/c1/quests/" + quest.slug, target: "_blank", rel: "noopener", textContent: "L2Hub 원문" })),
+          el("div", { className: "row" }, el("button", { type: "button", className: "main", textContent: near ? stops[near][0] + "까지 길찾기" : "다음 장소까지 길찾기", disabled: !near, onclick: () => { to = near; location.hash = "travel"; } }), el("button", { type: "button", textContent: "한 단계 되돌리기", disabled: !last, onclick: () => keep([last]) })),
+          el("ol", { className: "steps" }, ...turns.map((turn, i) => {
+            const [text, where, , tip] = stepOf(turn);
+            return el("li", {}, el("button", { type: "button", className: over(turn) ? "done" : i === at ? "now" : "", onclick: () => mark(i + 1) }, el("span", { textContent: over(turn) ? "✓" : i + 1 }),
+              el("span", {}, all ? el("small", { textContent: quests[turn[0]].ko + " " + (turn[1] + 1) }) : null, all ? el("br") : null, text, tip ? el("br") : null, tip ? el("small", { textContent: "※ " + tip }) : null), el("small", { textContent: where || "—" })));
+          }))));
+    }
+  }
+};
+function open() {
+  const next = location.hash.slice(1), current = Object.hasOwn(views, next) ? next : "travel", view = views[current];
+  get("title").textContent = document.title = view.title; get("about").textContent = view.about;
+  // source: 글, 주소, 주소 이름, 글, 주소, 주소 이름, 글
+  get("source").replaceChildren(...view.source.flatMap((part, i, list) => i % 3 === 0 ? [part] : i % 3 === 1 ? [el("a", { href: part, target: "_blank", rel: "noopener", textContent: list[i + 1] })] : []));
+  get("views").replaceChildren(...Object.entries(views).map(([key, item]) => { const link = el("a", { href: "#" + key, textContent: item.title }); if (key === current) link.setAttribute("aria-current", "page"); return link; }));
+  view.draw();
+}
+addEventListener("hashchange", open);
+open();
+</script>
+</html>
