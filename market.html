@@ -23,7 +23,9 @@
   .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   td b{font-weight:650}td small{display:block}
   .up{color:#a3372f}.down{color:#1f5f9e}.good{color:#14694f;font-weight:700}.bad{color:#a3372f;font-weight:700}
-  .name{display:flex;gap:10px;align-items:flex-start;min-width:11rem}.name img{flex:none;width:34px;height:34px;padding:2px;border-radius:6px;background:#17302c}
+  .name{display:flex;gap:10px;align-items:flex-start;min-width:11rem}
+  .tile{flex:none;display:inline-block;--s:32px;width:calc(var(--s) + 2px);height:calc(var(--s) + 2px);border:1px solid #17302c;border-radius:6px;background:#17302c no-repeat;background-size:100% 100%;vertical-align:middle}
+  .item{display:flex;gap:8px;align-items:center}.item .tile{--s:24px}details .item{min-width:9rem;word-break:keep-all}details td{white-space:nowrap}details .item div{white-space:normal}small .tile{--s:16px;border-radius:4px;margin-right:3px}.pick{white-space:nowrap;margin-right:8px}
   details summary{cursor:pointer;color:#14544d;font-size:.88rem}details table{margin-top:6px;font-size:.9rem}details td{padding:4px 8px}
   .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,21rem),1fr));gap:12px}
   .card{padding:14px;border:1px solid #cbdad6;border-radius:10px;background:white}.card h2{margin:0;font-size:1.1rem}.card ul{margin:6px 0 10px;padding-left:1.1rem}
@@ -130,11 +132,19 @@ const cell = (content, className) => el("td", { className }, ...(Array.isArray(c
 function table(heads, rows) {
   return el("div", { className: "wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ...heads.map(head => el("th", { scope: "col", className: head.startsWith(">") ? "n" : "", textContent: head.replace(/^>/, "") })))), el("tbody", {}, ...rows)));
 }
-function nameCell(ko, en, extra) {
-  const picture = icons.files[icons.names[plain(ko)]];
-  return cell(el("div", { className: "name" }, picture ? el("img", { src: picture, alt: "", width: 34, height: 34, loading: "lazy" }) : null,
+function tile(id) {
+  const picture = icons.ids?.[id];
+  if (picture == null) return null;
+  const node = el("span", { className: "tile" });
+  if (typeof picture === "string") node.style.backgroundImage = "url(" + icons.files[picture] + ")";
+  else Object.assign(node.style, { backgroundImage: "url(item-icons.webp)", backgroundSize: "calc(var(--s) * 32) auto", backgroundPosition: "calc(var(--s) * -" + picture % 32 + ") calc(var(--s) * -" + Math.floor(picture / 32) + ")" });
+  return node;
+}
+function nameCell(ko, en, extra, id) {
+  return cell(el("div", { className: "name" }, tile(id),
     el("div", {}, el("b", { textContent: ko }), en && en !== ko ? el("small", { textContent: en }) : null, extra)));
 }
+const itemCell = (id, note) => cell(el("div", { className: "item" }, tile(id), el("div", {}, itemName(id), note ? el("small", { textContent: note }) : null)));
 const memory = key => { try { return JSON.parse(localStorage.getItem("queen-market-" + key)); } catch { return null; } };
 const remember = (key, value) => { try { localStorage.setItem("queen-market-" + key, JSON.stringify(value)); } catch { } };
 let current, limit = 60;
@@ -173,7 +183,7 @@ const views = {
         .map(item => { const old = weekAgo(item); return { item, change: old ? (item.price / old - 1) * 100 : null }; })
         .sort((a, b) => sort === "name" ? a.item.ko.localeCompare(b.item.ko, "ko") : sort === "price" ? b.item.price - a.item.price
           : last(a.change, b.change) || (sort === "up" ? b.change - a.change : a.change - b.change));
-      show(["아이템", ">시세", ">7일 변동", "최근 흐름"], rows, ({ item, change }) => el("tr", {}, nameCell(item.ko, item.en, el("small", { textContent: [groups[item.group], item.grade, item.shops > 0 && "상점 " + item.shops + "곳", seen(item.id) && seen(item.id) + " 확인"].filter(Boolean).join(" · ") })),
+      show(["아이템", ">시세", ">7일 변동", "최근 흐름"], rows, ({ item, change }) => el("tr", {}, nameCell(item.ko, item.en, el("small", { textContent: [groups[item.group], item.grade, item.shops > 0 && "상점 " + item.shops + "곳", seen(item.id) && seen(item.id) + " 확인"].filter(Boolean).join(" · ") }), item.id),
         cell(won(item.price), "n"), cell(change == null ? "거래 적음" : (change > 0 ? "▲ " : change < 0 ? "▼ " : "") + percent(change), "n " + (change > 0 ? "up" : change < 0 ? "down" : "")), cell(spark(item.days))));
     }
   },
@@ -193,9 +203,9 @@ const views = {
         .sort((a, b) => sort === "name" ? itemName(a.id).localeCompare(itemName(b.id), "ko") : last(a.profit, b.profit) || (sort === "rate" ? b.rate - a.rate : sort === "cost" ? a.cost - b.cost : b.profit - a.profit));
       show(["완성품", ">제작비", ">완성품 시세", ">남는 금액", ">수익률"], rows, row => {
         const parts = el("details", {}, el("summary", { textContent: "재료 " + row.parts.length + "종" }), el("table", {}, el("tbody", {}, ...row.parts.map(part => el("tr", {},
-          cell(itemName(part.id)), cell("× " + won(part.need), "n"), cell(part.one ? won(part.one.cost * part.need) : "시세 없음", "n"), cell(part.one ? part.one.how : "", "muted"))))));
+          itemCell(part.id), cell("× " + won(part.need), "n"), cell(part.one ? won(part.one.cost * part.need) : "시세 없음", "n"), cell(part.one ? part.one.how : "", "muted"))))));
         const info = [row.success < 100 ? "성공률 " + row.success + "%" : "", row.count > 1 ? "한 번에 " + won(row.count) + "개" : "", seen(row.id) && "시세 " + seen(row.id)].filter(Boolean).join(" · ");
-        return el("tr", {}, nameCell(itemName(row.id), itemEnglish(row.id), el("div", {}, info ? el("small", { textContent: info }) : null, parts)),
+        return el("tr", {}, nameCell(itemName(row.id), itemEnglish(row.id), el("div", {}, info ? el("small", { textContent: info }) : null, parts), row.id),
           cell(row.missing.length ? [won(row.cost) + " 이상", el("small", { textContent: "시세 없는 재료 " + row.missing.length + "종" })] : won(row.cost), "n"),
           cell(row.sell == null ? "—" : won(row.sell * row.count), "n"), cell(row.profit == null ? "—" : signed(row.profit), "n " + (row.profit > 0 ? "good" : row.profit < 0 ? "bad" : "")), cell(row.rate == null ? "—" : percent(row.rate), "n"));
       });
@@ -218,7 +228,7 @@ const views = {
         return { ko, en, lv, hp, places: places.map(at => game.places[at]), adena: adena * money, drop, extra, total, per: total / hp * 1000, goods };
       });
       const order = (a, b) => sort === "total" ? b.total - a.total : b.per - a.per;
-      const best = goods => goods.filter(good => good.worth > 0 && (spoil || !good.spoiled)).sort((a, b) => b.worth - a.worth).slice(0, 3).map(good => itemName(good.id) + (good.spoiled ? "(스포일)" : "") + " " + won(good.worth)).join(", ");
+      const best = goods => goods.filter(good => good.worth > 0 && (spoil || !good.spoiled)).sort((a, b) => b.worth - a.worth).slice(0, 3).map(good => el("span", { className: "pick" }, tile(good.id), itemName(good.id) + (good.spoiled ? "(스포일)" : "") + " " + won(good.worth)));
       if (value("by") === "place") {
         const byPlace = new Map();
         for (const row of list) for (const place of row.places) { if (!byPlace.has(place)) byPlace.set(place, []); byPlace.get(place).push(row); }
@@ -232,7 +242,7 @@ const views = {
       }
       const rows = list.filter(row => found(row.ko, row.en, ...row.places, ...row.goods.map(good => itemName(good.id)))).sort(order);
       show(["몬스터", ">레벨", ">아데나", ">드롭", ">스포일", ">예상 수입", ">HP 1,000당"], rows, row => el("tr", {},
-        nameCell(row.ko, row.en, el("div", {}, row.places.length ? el("small", { textContent: row.places.join(", ") }) : null, best(row.goods) ? el("small", { textContent: "주요 " + best(row.goods) }) : null)),
+        nameCell(row.ko, row.en, el("div", {}, row.places.length ? el("small", { textContent: row.places.join(", ") }) : null, row.goods.length ? el("small", {}, ...best(row.goods)) : null)),
         cell(String(row.lv), "n"), cell(won(row.adena), "n"), cell(won(row.drop), "n"), cell(won(row.extra), "n"), cell(won(row.total), "n good"), cell(won(row.per), "n")));
     }
   },
@@ -244,7 +254,7 @@ const views = {
       const cheapest = id => { const user = price(id), npc = game.shop[id]; return user == null && npc == null ? null : npc != null && (user == null || npc <= user) ? { cost: npc, from: "기란 상점" } : { cost: user, from: "유저 시세 " + seen(id) }; };
       const list = game.sets.filter(set => (!value("grade") || set.parts[0][1] === value("grade")) && found(set.name, ...set.parts.flatMap(([id]) => [itemName(id), itemEnglish(id)])));
       get("empty").hidden = list.length > 0;
-      const line = id => { const best = cheapest(id); return el("tr", {}, cell([itemName(id), el("small", { textContent: best ? best.from : "" })]), cell(best ? won(best.cost) : "가격 정보 없음", "n")); };
+      const line = id => { const best = cheapest(id); return el("tr", {}, itemCell(id, best?.from), cell(best ? won(best.cost) : "가격 정보 없음", "n")); };
       get("view").replaceChildren(el("div", { className: "cards" }, ...list.map(set => {
         const costs = set.parts.map(([id]) => cheapest(id)), lacking = costs.filter(cost => !cost).length;
         return el("section", { className: "card" }, el("h2", { textContent: set.name + " · " + ({ ng: "무급" }[set.parts[0][1]] || set.parts[0][1].toUpperCase() + "급") }), el("ul", {}, ...set.effects.map(effect => el("li", { textContent: effect }))),
