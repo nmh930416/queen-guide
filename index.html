@@ -102,6 +102,7 @@ a{color:#56357e}.table-scroll th,table th{background:#f1ebf7;color:#514360;borde
 .queen-spawn .queen-world-map{display:block;width:100%;height:clamp(310px,57vh,540px);border:1px solid #bba8cd;border-radius:10px;background:#252036}.queen-spawn figcaption{margin-top:6px}
 </style>
 <script src="api.js"></script>
+<script src="spoil-market.js"></script>
 <script src="chronicle.js"></script>
 <style>
 @font-face{font-family:"Pretendard Queen";src:url("pretendard.woff2") format("woff2");font-style:normal;font-weight:45 920;font-display:swap}
@@ -214,6 +215,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
   outline-offset:2px;
 }
 </style>
+<style>.guide-nav .market-menu{--nav-color:#6b5312;--nav-wash:#fbf4dc}.queen-sidebar .guide-nav .nav-family.market-menu{background:#fbf6e3!important}</style>
 </head>
 <body>
 <a class="skip-to-results" href="#content">본문 바로가기</a>
@@ -235,7 +237,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
     <div class="tabs">
       <div class="nav-family hunt-menu" role="group" aria-labelledby="hunt-nav-label">
         <span id="hunt-nav-label" class="nav-label" data-guide-icon="weapon_long_sword_i00">사냥 계획</span>
-        <div class="nav-links"><button type="button" data-tab="monsters">추천 몬스터</button><button type="button" data-tab="locations">추천 사냥터</button><button type="button" data-tab="set">사냥 목록 <span id="set-count">0</span></button><button type="button" data-tab="pc-hunt">사냥 기록</button><button type="button" data-tab="material-prices">재료 가격</button></div>
+        <div class="nav-links"><button type="button" data-tab="monsters">추천 몬스터</button><button type="button" data-tab="locations">추천 사냥터</button><button type="button" data-tab="set">사냥 목록 <span id="set-count">0</span></button><button type="button" data-tab="pc-hunt">사냥 기록</button></div>
+      </div>
+      <div class="nav-family market-menu" role="group" aria-labelledby="market-nav-label">
+        <span id="market-nav-label" class="nav-label" data-guide-icon="etc_adena_i00">시세·제작</span>
+        <div class="nav-links"><button type="button" data-tab="material-prices">재료 가격</button><button type="button" data-tab="market-trend">시세 변동</button><button type="button" data-tab="market-craft">제작 손익</button><button type="button" data-tab="market-income">몬스터 수입</button><button type="button" data-tab="market-sets">세트 비용</button><button type="button" data-tab="market-raid">레이드 보스</button></div>
       </div>
       <div class="nav-family catalogue-menu" role="group" aria-labelledby="catalogue-nav-label">
         <span id="catalogue-nav-label" class="nav-label" data-guide-icon="etc_spell_books_element_i00">검색·도감</span>
@@ -298,7 +304,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
           <label class="field" for="sp-min">최소 레벨<input id="sp-min" type="number" min="1" max="99" step="1" value="1"></label>
           <label class="field" for="sp-max">최대 레벨<input id="sp-max" type="number" min="1" max="99" step="1" value="99"></label>
         </div>
-        <div class="sp-ranges" aria-label="레벨 구간 바로 선택"><button data-sp-range="1-99">전체</button><button data-sp-range="1-19">1–19</button><button data-sp-range="20-39">20–39</button><button data-sp-range="40-59">40–59</button><button data-sp-range="60-99">60 이상</button></div>
+        <div class="sp-ranges" aria-label="레벨 구간 바로 선택"><button data-sp-range="1-99">전체</button><button data-sp-mine hidden>내 레벨에 맞게</button><button data-sp-range="1-19">1–19</button><button data-sp-range="20-39">20–39</button><button data-sp-range="40-59">40–59</button><button data-sp-range="60-99">60 이상</button></div>
       </fieldset>
       <p class="model-note">스포일을 건 몬스터를 처치한 뒤 스위퍼로 수거하는 아이템입니다. 수량과 확률은 선택한 크로니클의 데이터 기준입니다.</p>
       </div></details>
@@ -1578,10 +1584,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
         '<div id="sp-suggestions"></div></div><div id="sp-results"></div>';
     }
     function render(tab) {
-      mode = tab;
+      mode = tab; fitLevel();
       const recommender = mode === "spoil-zones";
       byId("content").innerHTML = section(recommender?"스포일 추천 사냥터":"스포일 검색",
-        recommender?"목표 아이템과 몬스터 레벨을 선택해 사냥터와 공략 대상을 비교하세요.":"아이템으로 수급처를 찾거나, 몬스터·사냥터 이름으로 스포일 목록을 확인하세요.",
+        recommender?"내 레벨에 맞는 몬스터 가운데 스포일 재료 시세가 좋은 사냥터를 추천합니다. 목표 아이템을 고르면 그 아이템 기준으로 바뀝니다.":"아이템으로 수급처를 찾거나, 몬스터·사냥터 이름으로 스포일 목록을 확인하세요.",
         (recommender?controlsZones():controlsSearch())+sourceInfo());
       activeRanges();
       if (recommender) { drawGoal(); drawZones(); }
@@ -1651,6 +1657,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       const controls=zoneSort.controls();
       if (!filter.valid) { el.innerHTML=controls+empty("최소·최대 레벨을 1~99 사이에서 순서대로 입력하세요."); return; }
       if (goalQuery.trim()) { el.innerHTML=controls+empty("원하는 아이템 옆의 ‘목표 지정’을 누르세요."); return; }
+      if(!goal && chronicle==="c1"){drawValueZones(el,filter);return;}
       const api=catalogue(),start=zonePage*pageSize;
       const opt = {minLevel:filter.minLevel,maxLevel:filter.maxLevel,limit:api.locationCount};
       if(goal)opt.itemId=goal.id;
@@ -1671,6 +1678,44 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
         zoneSort.header("item","목표 아이템")+zoneSort.header("chance","스포일 확률","num")+zoneSort.header("expected","100회 기대","num")+'</tr></thead><tbody>'+lines+'</tbody></table></div>'+
         pager(zonePage,result.total,"zones")+'<p class="caption sp-note">몬스터의 밀집도, 재출현 시간, 스포일 스킬 성공률은 순위에 반영되지 않습니다.</p>';
     }
+    // build-public.js가 스포일 화면(L2SpoilView) 안에 끼워 넣는 부분입니다.
+    let ownRange = false, valueAll = false;
+    const valueSort=L2ListSort.create("spoil-value",[
+      {key:"rank",label:"추천 순위",value:z=>z.rank},
+      {key:"location",label:"사냥터 이름",value:z=>z.location.name},
+      {key:"level",label:"추천 몬스터 레벨",value:z=>z.top[0].row.level},
+      {key:"count",label:"대상 몬스터 수",desc:true,value:z=>z.monsterCount},
+      {key:"income",label:"100마리 예상 수입",desc:true,value:z=>z.income},
+      {key:"per",label:"HP 1,000당 수입",desc:true,value:z=>z.per}
+    ],"추천순");
+    // 6레벨 이상 낮은 몬스터는 스포일 확률이 줄어 내 레벨 -5부터 +3까지를 고릅니다. 직접 정한 범위는 바꾸지 않습니다.
+    function fitLevel(force) {
+      const mine=getPlayerLevel(), button=document.querySelector("[data-sp-mine]");
+      button.hidden=!mine;
+      if(ownRange)return;
+      const fit=mine && (force || mode==="spoil-zones");
+      byId("sp-min").value=fit?Math.max(1,mine-5):1;
+      byId("sp-max").value=fit?mine+3:99;
+    }
+    function drawValueZones(el,filter) {
+      const mine=getPlayerLevel(), controls=valueSort.controls(), won=value=>fmt(Math.round(value));
+      const zones=QueenSpoil.recommend(catalogue().rows,{...filter,all:valueAll}), start=zonePage*pageSize;
+      visibleZones=valueSort.rows(zones).slice(start,start+pageSize);
+      QueenSpoil.refresh(()=>{if(mode==="spoil-zones" && !goal && byId("sp-results"))redrawResults();});
+      const option='<label class="check"><input type="checkbox" id="sp-value-all"'+(valueAll?" checked":"")+'> 레시피, 주문서, 장비 스포일도 계산</label>';
+      const head='<div class="sp-meta"><strong>몬스터 '+fmt(filter.minLevel)+'–'+fmt(filter.maxLevel)+'레벨 스포일 추천 사냥터</strong><span>'+fmt(zones.length)+'곳</span></div>'+
+        '<p class="sp-method">'+(mine?'':'위에서 내 캐릭터 레벨을 입력하면 레벨에 맞는 몬스터만 추천합니다. ')+
+        '재료 시세 × 평균 수량 × 스포일 확률을 몬스터 HP로 나눠, 사냥터마다 가장 좋은 몬스터 최대 3종의 평균으로 순위를 매깁니다. 판매 상점이 3곳 이상인 시세만 씁니다. · '+esc(QueenSpoil.label)+'</p>'+option+controls;
+      if(!zones.length){el.innerHTML=head+empty("이 레벨대에는 시세가 확인된 스포일 재료가 없습니다. 레벨 범위를 넓혀 보세요.");return;}
+      const lines=visibleZones.map((z,i)=>'<tr><td class="index">'+z.rank+'</td><td>'+linkedName("zone",i,z.location.name,z.location.en)+'<span class="minor">대상 '+fmt(z.monsterCount)+'종</span></td><td>'+
+        z.top.map((m,k)=>k?'<span class="minor">Lv. '+fmt(m.row.level)+' '+esc(m.row.monsterName)+'</span>':
+          '<span class="sp-lv">'+levelLabel(m.row)+'</span><button class="mon-name" data-sp-zone-mon="'+i+'">'+esc(m.row.monsterName)+'</button>').join("")+'</td><td style="min-width:10.5rem">'+
+        z.top[0].goods.slice(0,3).map(g=>'<div>'+itemLabel(catalogue().itemById(g.row.itemId))+' <span class="minor">100마리 '+won(g.value*100)+' 아데나</span></div>').join("")+'</td>'+
+        '<td class="num positive">'+won(z.income)+'</td><td class="num">'+won(z.per)+'</td></tr>').join("");
+      el.innerHTML=head+'<div class="table-scroll"><table class="sp-table"><thead><tr>'+valueSort.header("rank","추천 순위","rank-col")+valueSort.header("location","사냥터")+
+        valueSort.header("level","추천 몬스터")+'<th>주요 스포일</th>'+valueSort.header("income","100마리 수입","num")+valueSort.header("per","HP 1,000당","num")+'</tr></thead><tbody>'+lines+'</tbody></table></div>'+
+        pager(zonePage,zones.length,"zones")+'<p class="caption sp-note">수입은 스포일에 모두 성공했을 때의 재료 값이며 아데나와 일반 드롭은 넣지 않았습니다. 몬스터 밀집도, 재출현 시간, 스포일 스킬 성공률은 순위에 반영되지 않습니다.</p>';
+    }
     function openSearch(f, text="", searchKind="all") {
       query=text; kind=searchKind; focus=f; page=0;
       navigate("spoil");
@@ -1685,16 +1730,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
     function showZone(zone) {
       selectedZone=zone;
       memberPage=0;
-      const {minLevel,maxLevel}=levels(), metric=zone.metric==="expected"?"expected":"chance";
+      const {minLevel,maxLevel}=levels(), metric=zone.metric==="expected"?"expected":"chance", score=row=>zone.metric==="value"?QueenSpoil.worth(row,valueAll):row[metric];
       const bestByMonster=new Map();
       for (const row of catalogue().forLocation(zone.location.id)) {
-        if (row.level<minLevel || row.level>maxLevel || !(row.chance>0) || (goal && row.itemId!==goal.id)) continue;
+        if (row.level<minLevel || row.level>maxLevel || !(row.chance>0) || (zone.metric==="value" && (row.isBoss || !score(row))) || (goal && row.itemId!==goal.id)) continue;
         const existing=bestByMonster.get(row.monsterKey);
-        if (!existing || row[metric]>existing[metric]) bestByMonster.set(row.monsterKey,row);
+        if (!existing || score(row)>score(existing)) bestByMonster.set(row.monsterKey,row);
       }
-      members=[...bestByMonster.values()].sort((a,b)=>b[metric]-a[metric] || a.level-b.level || a.monsterName.localeCompare(b.monsterName,"ko"));
+      members=[...bestByMonster.values()].sort((a,b)=>score(b)-score(a) || a.level-b.level || a.monsterName.localeCompare(b.monsterName,"ko"));
       showDialog('<div class="detail-head"><div><h2>'+named(zone.location.name,zone.location.en)+'</h2><p class="hint">'+chronicle.toUpperCase()+' · '+
-        (goal?itemLabel(goal)+' 수급처':'몬스터별 최고 확률 아이템')+' · 대상 '+fmt(members.length)+'종</p></div></div>'+
+        (goal?itemLabel(goal)+' 수급처':zone.metric==="value"?'몬스터별로 가장 값나가는 스포일':'몬스터별 최고 확률 아이템')+' · 대상 '+fmt(members.length)+'종</p></div></div>'+
         '<p class="sp-method">몬스터 이름을 누르면 출현 위치와 외부 지도 링크를 확인할 수 있습니다.</p>'+
         '<div id="sp-zone-members"></div><div class="sp-links"><button class="small-btn" data-sp-all-zone>이 사냥터의 스포일 전체 보기</button>'+
         link(zone.location.url,"L2Hub 사냥터")+'</div>');
@@ -1784,7 +1829,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
     document.addEventListener("l2-list-sort",e=>{
       const {scope}=e.detail;
       if(scope==="spoil" && byId("sp-query")){page=0;drawSearch();}
-      else if(scope==="spoil-zones" && byId("sp-goal-query")){zonePage=0;drawZones();}
+      else if((scope==="spoil-zones" || scope==="spoil-value") && byId("sp-goal-query")){zonePage=0;drawZones();}
       else if(scope==="spoil-members" && byId("sp-zone-members")){memberPage=0;drawMembers();}
       else if(scope==="spoil-monster-items"){
         const el=byId("sp-monster-items");
@@ -1795,10 +1840,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       const id=e.target.id;
       if(id==="sp-query"){query=e.target.value;focus=null;page=0;drawSearch();}
       else if(id==="sp-goal-query"){goalQuery=e.target.value;showingAllGoals=false;zonePage=0;drawGoal();drawZones();}
-      else if(id==="sp-min" || id==="sp-max"){page=zonePage=0;activeRanges();redrawResults();}
+      else if(id==="sp-min" || id==="sp-max"){ownRange=true;page=zonePage=0;activeRanges();redrawResults();}
     });
     document.addEventListener("change",e=>{
       if(e.target.id==="sp-point")updateCoordinates(Number(e.target.value));
+      else if(e.target.id==="sp-value-all"){valueAll=e.target.checked;zonePage=0;drawZones();byId("sp-value-all")?.focus();}
     });
     document.addEventListener("keydown",e=>{
       if(e.isComposing || e.keyCode===229)return;
@@ -1810,7 +1856,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       const btn=e.target.closest("button");
       if(!btn || btn.disabled)return;
       const d=btn.dataset;
-      if("spRange" in d){
+      if("spMine" in d){ownRange=false;page=zonePage=0;fitLevel(true);activeRanges();redrawResults();}
+      else if("spRange" in d){ownRange=true;
         const [low,high]=d.spRange.split("-");byId("sp-min").value=low;byId("sp-max").value=high;
         page=zonePage=0;activeRanges();redrawResults();
       }else if("spKind" in d){kind=d.spKind;page=0;focus=null;render("spoil");byId("sp-query").focus();}
@@ -3387,13 +3434,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
     $("set-count").textContent=active.length;
     $("guide-nav-select").value=tab;
     $("guide-nav-select").querySelector('[value="set"]').textContent="사냥 목록 ("+fmt(active.length,0)+")";
-    if(chronicle==="c3" || chronicle==="c4" || tab==="classes" || tab==="pc-hunt" || tab==="material-prices" || tab==="monster-db") {
+    if(chronicle==="c3" || chronicle==="c4" || tab==="classes" || tab==="pc-hunt" || tab==="material-prices" || tab.startsWith("market-") || tab==="monster-db") {
       const root=$("content");
       root.closest(".layout").classList.add("items-active");
       $("character-controls").hidden=true;$("spoil-controls").hidden=true;
       document.querySelector(".level-panel").hidden=true;
       if(tab==="pc-hunt") QueenGuide.renderTracker(root);
       else if(tab==="material-prices") QueenGuide.renderMaterialPrices(root);
+      else if(tab.startsWith("market-")) QueenGuide.renderMarket(root,tab.slice(7));
       else if(tab==="classes") QueenGuide.renderClasses(root,chronicle);
       else if(tab==="quests") QueenGuide.renderQuests(root,chronicle);
       else QueenGuide.renderCatalogue(root,chronicle,tab,settings.playerLevel);

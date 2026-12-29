@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시세 · 제작 · 수입</title>
+<style>
+  @font-face{font-family:Pretendard;src:url(pretendard.woff2) format("woff2");font-weight:45 920;font-display:swap}
+  *{box-sizing:border-box}[hidden]{display:none!important}
+  body{margin:0;background:#f5f9f8;color:#173530;font:15px/1.45 Pretendard,system-ui,sans-serif}
+  main{padding:clamp(12px,3vw,24px)}h1{margin:0;font-size:1.5rem}
+  .muted,small{color:#4f6964}small{font-size:.84rem}a{color:#14544d}
+  nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+  nav a{padding:7px 12px;border:1px solid #cbdad6;border-radius:8px;background:white;text-decoration:none}nav a[aria-current]{background:#17443d;color:white}
+  .tools{position:sticky;top:0;z-index:2;display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:12px 0;background:#f5f9f8}
+  .tools label{display:grid;gap:3px;font-size:.82rem;color:#4f6964}.tools label.check{display:flex;align-items:center;gap:6px;min-height:42px;font-size:.95rem;color:inherit}
+  input,select,button{font:inherit;color:inherit;padding:8px 11px;border:1px solid #8fa8a2;border-radius:8px;background:white}
+  input[type=search]{width:min(19rem,82vw)}input[type=number]{width:5.4rem}input[type=checkbox]{width:18px;height:18px;padding:0}
+  button{cursor:pointer}button:hover{background:#eef6f4}
+  :focus-visible{outline:3px solid #7cbcae;outline-offset:1px}
+  .wrap{overflow-x:auto;border:1px solid #cbdad6;border-radius:10px;background:white}
+  table{width:100%;border-collapse:collapse}th,td{padding:9px 11px;text-align:left;border-top:1px solid #e2ebe9;vertical-align:top}
+  thead th{border:0;background:#e9f2ef;font-size:.86rem;white-space:nowrap}
+  .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  td b{font-weight:650}td small{display:block}
+  .up{color:#a3372f}.down{color:#1f5f9e}.good{color:#14694f;font-weight:700}.bad{color:#a3372f;font-weight:700}
+  .name{display:flex;gap:10px;align-items:flex-start;min-width:11rem}.name img{flex:none;width:34px;height:34px;padding:2px;border-radius:6px;background:#17302c}
+  details summary{cursor:pointer;color:#14544d;font-size:.88rem}details table{margin-top:6px;font-size:.9rem}details td{padding:4px 8px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,21rem),1fr));gap:12px}
+  .card{padding:14px;border:1px solid #cbdad6;border-radius:10px;background:white}.card h2{margin:0;font-size:1.1rem}.card ul{margin:6px 0 10px;padding-left:1.1rem}
+  .card td{padding:6px 4px}.total{font-size:1.2rem;font-weight:700}
+  .more{display:block;margin:12px auto}.spark{display:block;width:104px;height:28px}
+  #empty{padding:28px 0;text-align:center}
+</style>
+<main>
+  <nav id="views" aria-label="시세 화면"></nav>
+  <h1 id="title"></h1>
+  <p id="about" class="muted"></p>
+  <div id="tools" class="tools"></div>
+  <div id="view" aria-live="polite"></div>
+  <p id="empty" class="muted" hidden>조건에 맞는 항목이 없습니다.</p>
+  <p id="sync" class="muted"></p>
+  <p class="muted">가격 자료: <a href="https://l2reborn.tools/ko" target="_blank" rel="noopener">L2Reborn.tools</a>의 상점 시세. 거래가 적은 아이템은 실제 가격과 다를 수 있습니다.</p>
+</main>
+<script src="market-data.js"></script>
+<script>
+"use strict";
+const { game, saved, bosses, icons } = window.QueenMarket;
+const sheet = "https://docs.google.com/spreadsheets/d/11d4u0tRZWgbj63tljQQERHoG63w57TtYNuTVoNZKpKY/gviz/tq?tqx=out:csv&headers=1&sheet=" + encodeURIComponent("시세기록");
+const get = id => document.getElementById(id);
+const number = new Intl.NumberFormat("ko-KR");
+const won = value => value == null ? "—" : number.format(Math.round(value));
+const signed = value => (value > 0 ? "+" : value < 0 ? "−" : "") + number.format(Math.abs(Math.round(value)));
+const percent = value => (value > 0 ? "+" : value < 0 ? "−" : "") + Math.abs(value).toFixed(Math.abs(value) < 10 ? 1 : 0) + "%";
+const shortDate = text => /^\d{6}$/.test(text) ? text.slice(2, 4) + "." + text.slice(4) : "";
+const plain = text => String(text).toLowerCase().replace(/[\s\-—:()]/g, "");
+const initials = text => [...plain(text)].map(c => c >= "가" && c <= "힣" ? "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"[Math.floor((c.charCodeAt(0) - 44032) / 588)] : c).join("");
+const matcher = query => { const key = plain(query); return (...names) => !key || names.some(name => name && (plain(name).includes(key) || initials(name).includes(key))); };
+const groups = { materials: "재료", consumables: "소모품", weapons: "무기", armor: "방어구", jewelry: "장신구", other: "기타" };
+
+/* 시세 */
+let market = new Map(), made = new Map();
+const parseDays = text => String(text || "").split("|").map(part => part.split(":")).filter(([date, price]) => /^\d{6}$/.test(date) && price > 0).map(([date, price]) => [date, Number(price)]);
+function useMarket(items) {
+  market = new Map(items.map(item => [Number(item.id), { ...item, id: Number(item.id), price: Number(item.price), days: parseDays(item.days) }]));
+  made = new Map();
+}
+function csv(text) {
+  const rows = [[""]];
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], row = rows.at(-1);
+    if (quoted) { if (c !== '"') row[row.length - 1] += c; else if (text[i + 1] === '"') { row[row.length - 1] += c; i++; } else quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === ",") row.push("");
+    else if (c === "\n") rows.push([""]);
+    else if (c !== "\r") row[row.length - 1] += c;
+  }
+  return rows;
+}
+// 탭이 없으면 구글은 다른 탭을 보내 주므로 머리글을 꼭 확인합니다.
+function parseSheet(text) {
+  const rows = csv(text);
+  if (rows[0][0].trim() !== "아이템ID" || rows[0][5]?.trim() !== "현재 시세") return null;
+  const items = rows.slice(1).filter(row => /^\d+$/.test(row[0]) && Number(row[5]) > 0)
+    .map(row => ({ id: row[0], ko: row[1], en: row[2], group: row[3], grade: row[4], price: row[5], date: row[6], days: row[7], shops: row[9] }));
+  return items.length > 100 ? items : null;
+}
+const price = id => market.get(id)?.price ?? null;
+const itemName = id => market.get(id)?.ko || game.items[id]?.[0] || "#" + id;
+const itemEnglish = id => game.items[id]?.[1] || market.get(id)?.en || "";
+const seen = id => { const item = market.get(id); return item ? shortDate(item.date || item.days.at(-1)?.[0] || "") : ""; };
+
+const recipesOf = new Map();
+for (const recipe of game.recipes) { if (!recipesOf.has(recipe[0])) recipesOf.set(recipe[0], []); recipesOf.get(recipe[0]).push(recipe); }
+// 재료 하나의 값: 사는 값과 만드는 값 중 싼 쪽
+function unit(id, path = []) {
+  if (made.has(id)) return made.get(id);
+  const buy = price(id);
+  let best = buy == null ? null : { cost: buy, how: "구매" };
+  if (!path.includes(id)) for (const recipe of recipesOf.get(id) || []) {
+    const result = craft(recipe, [...path, id]);
+    if (!result.missing.length && (!best || result.each < best.cost)) best = { cost: result.each, how: "제작" };
+  }
+  if (!path.length) made.set(id, best);
+  return best;
+}
+function craft([product, count, success, , materials], path = [product]) {
+  const missing = [], parts = materials.map(([id, need]) => { const one = unit(id, path); if (!one) missing.push(id); return { id, need, one }; });
+  const cost = parts.reduce((sum, part) => sum + (part.one ? part.one.cost * part.need : 0), 0);
+  return { parts, missing, cost, each: cost / (count * success / 100) };
+}
+function weekAgo(item) {
+  const days = item.days;
+  if (days.length < 2) return null;
+  const time = date => Date.UTC(2000 + +date.slice(0, 2), date.slice(2, 4) - 1, date.slice(4)), last = time(days.at(-1)[0]);
+  const old = days.filter(([date]) => last - time(date) >= 5 * 864e5 && last - time(date) <= 10 * 864e5);
+  // 거래가 드문 아이템은 한두 건에 크게 흔들리므로 변동으로 보지 않습니다.
+  if (days.filter(([date]) => last - time(date) <= 8 * 864e5).length < 5) return null;
+  return old.length ? old.reduce((a, b) => Math.abs(last - time(a[0]) - 7 * 864e5) <= Math.abs(last - time(b[0]) - 7 * 864e5) ? a : b)[1] : null;
+}
+
+/* 화면 */
+function el(tag, options = {}, ...children) {
+  const { className, ...rest } = options, node = Object.assign(document.createElement(tag), rest);
+  if (className) node.className = className;
+  node.append(...children.filter(child => child != null));
+  return node;
+}
+const cell = (content, className) => el("td", { className }, ...(Array.isArray(content) ? content : [content]));
+function table(heads, rows) {
+  return el("div", { className: "wrap" }, el("table", {}, el("thead", {}, el("tr", {}, ...heads.map(head => el("th", { scope: "col", className: head.startsWith(">") ? "n" : "", textContent: head.replace(/^>/, "") })))), el("tbody", {}, ...rows)));
+}
+function nameCell(ko, en, extra) {
+  const picture = icons.files[icons.names[plain(ko)]];
+  return cell(el("div", { className: "name" }, picture ? el("img", { src: picture, alt: "", width: 34, height: 34, loading: "lazy" }) : null,
+    el("div", {}, el("b", { textContent: ko }), en && en !== ko ? el("small", { textContent: en }) : null, extra)));
+}
+const memory = key => { try { return JSON.parse(localStorage.getItem("queen-market-" + key)); } catch { return null; } };
+const remember = (key, value) => { try { localStorage.setItem("queen-market-" + key, JSON.stringify(value)); } catch { } };
+let current, limit = 60;
+const values = {};
+function control(kind, id, label, options = {}) {
+  const node = kind === "select" ? el("select", {}, ...Object.entries(options.list).map(([value, text]) => el("option", { value, textContent: text })))
+    : el("input", { type: kind, ...options.input });
+  const key = current + "." + id;
+  values[key] ??= memory(key) ?? options.start ?? "";
+  if (kind === "checkbox") node.checked = !!values[key]; else node.value = values[key];
+  node.addEventListener("input", () => {
+    values[key] = kind === "checkbox" ? node.checked : node.value;
+    if (kind !== "search") remember(key, values[key]);
+    limit = 60; draw();
+  });
+  return kind === "checkbox" ? el("label", { className: "check" }, node, label) : el("label", {}, label, node);
+}
+const value = id => values[current + "." + id];
+function show(heads, rows, render) {
+  get("empty").hidden = rows.length > 0;
+  const parts = rows.length ? [table(heads, rows.slice(0, limit).map(render))] : [];
+  if (rows.length > limit) parts.push(el("button", { className: "more", type: "button", textContent: "더 보기 (" + (rows.length - limit) + "개)", onclick: () => { limit += 60; draw(); } }));
+  get("view").replaceChildren(...parts);
+}
+const last = (a, b) => (a == null) - (b == null);
+
+const views = {
+  trend: {
+    title: "시세 변동", about: "7일 전과 비교한 시세입니다. 최근 8일 가운데 5일 이상 시세가 잡힌 아이템만 변동을 계산합니다.",
+    tools: () => [control("search", "q", "이름", { input: { placeholder: "이름, 영문, 초성" } }),
+      control("select", "group", "분류", { list: { "": "전체", ...groups } }),
+      control("select", "sort", "정렬", { list: { up: "많이 오른 순", down: "많이 내린 순", price: "비싼 순", name: "이름순" }, start: "up" }), control("checkbox", "busy", "상점 5곳 이상만", { start: true })],
+    draw() {
+      const found = matcher(value("q")), sort = value("sort") || "up";
+      const rows = [...market.values()].filter(item => (!value("busy") || item.shops >= 5) && (!value("group") || item.group === value("group")) && found(item.ko, item.en))
+        .map(item => { const old = weekAgo(item); return { item, change: old ? (item.price / old - 1) * 100 : null }; })
+        .sort((a, b) => sort === "name" ? a.item.ko.localeCompare(b.item.ko, "ko") : sort === "price" ? b.item.price - a.item.price
+          : last(a.change, b.change) || (sort === "up" ? b.change - a.change : a.change - b.change));
+      show(["아이템", ">시세", ">7일 변동", "최근 흐름"], rows, ({ item, change }) => el("tr", {}, nameCell(item.ko, item.en, el("small", { textContent: [groups[item.group], item.grade, item.shops > 0 && "상점 " + item.shops + "곳", seen(item.id) && seen(item.id) + " 확인"].filter(Boolean).join(" · ") })),
+        cell(won(item.price), "n"), cell(change == null ? "거래 적음" : (change > 0 ? "▲ " : change < 0 ? "▼ " : "") + percent(change), "n " + (change > 0 ? "up" : change < 0 ? "down" : "")), cell(spark(item.days))));
+    }
+  },
+  craft: {
+    title: "제작 손익", about: "재료를 사서 만들어 팔 때 남는 예상 금액입니다. 중간 재료는 사는 값과 만드는 값 중 싼 쪽으로 계산하고, 성공률을 반영합니다.",
+    tools: () => [control("search", "q", "완성품 이름", { input: { placeholder: "이름, 영문, 초성" } }),
+      control("select", "group", "분류", { list: { "": "전체", weapons: "무기", armor: "방어구", jewelry: "장신구", materials: "재료", consumables: "소모품" } }),
+      control("select", "sort", "정렬", { list: { profit: "남는 금액 큰 순", rate: "수익률 높은 순", cost: "제작비 싼 순", name: "이름순" }, start: "profit" }),
+      control("checkbox", "all", "시세 없는 제작품도 표시")],
+    draw() {
+      const found = matcher(value("q")), sort = value("sort") || "profit";
+      const rows = game.recipes.map(recipe => {
+        const [id, count, success] = recipe, result = craft(recipe), sell = price(id);
+        const known = sell != null && !result.missing.length, profit = known ? sell * count * success / 100 - result.cost : null;
+        return { recipe, id, count, success, ...result, sell, profit, rate: known && result.cost ? profit / result.cost * 100 : null };
+      }).filter(row => (value("all") || row.profit != null) && (!value("group") || market.get(row.id)?.group === value("group")) && found(itemName(row.id), itemEnglish(row.id)))
+        .sort((a, b) => sort === "name" ? itemName(a.id).localeCompare(itemName(b.id), "ko") : last(a.profit, b.profit) || (sort === "rate" ? b.rate - a.rate : sort === "cost" ? a.cost - b.cost : b.profit - a.profit));
+      show(["완성품", ">제작비", ">완성품 시세", ">남는 금액", ">수익률"], rows, row => {
+        const parts = el("details", {}, el("summary", { textContent: "재료 " + row.parts.length + "종" }), el("table", {}, el("tbody", {}, ...row.parts.map(part => el("tr", {},
+          cell(itemName(part.id)), cell("× " + won(part.need), "n"), cell(part.one ? won(part.one.cost * part.need) : "시세 없음", "n"), cell(part.one ? part.one.how : "", "muted"))))));
+        const info = [row.success < 100 ? "성공률 " + row.success + "%" : "", row.count > 1 ? "한 번에 " + won(row.count) + "개" : "", seen(row.id) && "시세 " + seen(row.id)].filter(Boolean).join(" · ");
+        return el("tr", {}, nameCell(itemName(row.id), itemEnglish(row.id), el("div", {}, info ? el("small", { textContent: info }) : null, parts)),
+          cell(row.missing.length ? [won(row.cost) + " 이상", el("small", { textContent: "시세 없는 재료 " + row.missing.length + "종" })] : won(row.cost), "n"),
+          cell(row.sell == null ? "—" : won(row.sell * row.count), "n"), cell(row.profit == null ? "—" : signed(row.profit), "n " + (row.profit > 0 ? "good" : row.profit < 0 ? "bad" : "")), cell(row.rate == null ? "—" : percent(row.rate), "n"));
+      });
+    }
+  },
+  income: {
+    title: "몬스터 예상 수입", about: "한 마리를 잡을 때의 평균 아데나에, 확률 0.1% 이상인 드롭과 스포일을 시세로 더한 값입니다. 내 레벨을 넣으면 레벨 차이에 따른 감소를 반영합니다.",
+    tools: () => [control("number", "level", "내 레벨", { input: { min: 1, max: 80, placeholder: "미입력" } }),
+      control("number", "from", "몬스터 레벨", { input: { min: 1, max: 80 }, start: 1 }), control("number", "to", "까지", { input: { min: 1, max: 80 }, start: 80 }),
+      control("select", "by", "보기", { list: { monster: "몬스터별", place: "사냥터별 평균" }, start: "monster" }),
+      control("select", "sort", "정렬", { list: { hp: "HP 1,000당 수입", total: "마리당 수입" }, start: "hp" }),
+      control("search", "q", "이름", { input: { placeholder: "몬스터, 사냥터, 드롭 아이템" } }), control("checkbox", "spoil", "스포일 포함")],
+    draw() {
+      const found = matcher(value("q")), level = Number(value("level")), from = Number(value("from")) || 1, to = Number(value("to")) || 99, spoil = !!value("spoil"), sort = value("sort") || "hp";
+      const list = game.monsters.filter(m => m[2] >= from && m[2] <= to).map(m => {
+        const [ko, en, lv, hp, adena, places, drops] = m, [money, loot] = game.gap[level > 0 ? Math.min(19, Math.max(0, level - lv)) : 0];
+        const goods = drops.map(([id, amount, spoiled]) => ({ id, spoiled, worth: price(id) == null ? 0 : price(id) * amount * loot, known: price(id) != null }));
+        const sum = kind => goods.filter(good => good.spoiled === kind).reduce((total, good) => total + good.worth, 0);
+        const drop = sum(0), extra = sum(1), total = adena * money + drop + (spoil ? extra : 0);
+        return { ko, en, lv, hp, places: places.map(at => game.places[at]), adena: adena * money, drop, extra, total, per: total / hp * 1000, goods };
+      });
+      const order = (a, b) => sort === "total" ? b.total - a.total : b.per - a.per;
+      const best = goods => goods.filter(good => good.worth > 0 && (spoil || !good.spoiled)).sort((a, b) => b.worth - a.worth).slice(0, 3).map(good => itemName(good.id) + (good.spoiled ? "(스포일)" : "") + " " + won(good.worth)).join(", ");
+      if (value("by") === "place") {
+        const byPlace = new Map();
+        for (const row of list) for (const place of row.places) { if (!byPlace.has(place)) byPlace.set(place, []); byPlace.get(place).push(row); }
+        const mean = (rows, key) => rows.reduce((sum, row) => sum + row[key], 0) / rows.length;
+        const rows = [...byPlace].map(([place, members]) => ({ place, members: members.sort(order), total: mean(members, "total"), adena: mean(members, "adena"), per: mean(members, "per") }))
+          .filter(row => found(row.place, ...row.members.map(member => member.ko))).sort(order);
+        return show(["사냥터", "레벨", ">평균 아데나", ">평균 수입", ">HP 1,000당"], rows, row => {
+          const levels = row.members.map(member => member.lv);
+          return el("tr", {}, nameCell(row.place, "", el("small", { textContent: "몬스터 " + levels.length + "종 · 가장 나은 몬스터 " + row.members[0].ko })), cell(Math.min(...levels) + "–" + Math.max(...levels)), cell(won(row.adena), "n"), cell(won(row.total), "n good"), cell(won(row.per), "n"));
+        });
+      }
+      const rows = list.filter(row => found(row.ko, row.en, ...row.places, ...row.goods.map(good => itemName(good.id)))).sort(order);
+      show(["몬스터", ">레벨", ">아데나", ">드롭", ">스포일", ">예상 수입", ">HP 1,000당"], rows, row => el("tr", {},
+        nameCell(row.ko, row.en, el("div", {}, row.places.length ? el("small", { textContent: row.places.join(", ") }) : null, best(row.goods) ? el("small", { textContent: "주요 " + best(row.goods) }) : null)),
+        cell(String(row.lv), "n"), cell(won(row.adena), "n"), cell(won(row.drop), "n"), cell(won(row.extra), "n"), cell(won(row.total), "n good"), cell(won(row.per), "n")));
+    }
+  },
+  sets: {
+    title: "세트 비용", about: "세트 효과와 전체를 갖추는 예상 비용입니다. 부위마다 유저 상점 시세와 기란 상점 가격 중 싼 쪽을 씁니다.",
+    tools: () => [control("search", "q", "이름", { input: { placeholder: "세트나 장비 이름" } }), control("select", "grade", "등급", { list: { "": "전체", ng: "무급", d: "D급", c: "C급", b: "B급", a: "A급" } })],
+    draw() {
+      const found = matcher(value("q"));
+      const cheapest = id => { const user = price(id), npc = game.shop[id]; return user == null && npc == null ? null : npc != null && (user == null || npc <= user) ? { cost: npc, from: "기란 상점" } : { cost: user, from: "유저 시세 " + seen(id) }; };
+      const list = game.sets.filter(set => (!value("grade") || set.parts[0][1] === value("grade")) && found(set.name, ...set.parts.flatMap(([id]) => [itemName(id), itemEnglish(id)])));
+      get("empty").hidden = list.length > 0;
+      const line = id => { const best = cheapest(id); return el("tr", {}, cell([itemName(id), el("small", { textContent: best ? best.from : "" })]), cell(best ? won(best.cost) : "가격 정보 없음", "n")); };
+      get("view").replaceChildren(el("div", { className: "cards" }, ...list.map(set => {
+        const costs = set.parts.map(([id]) => cheapest(id)), lacking = costs.filter(cost => !cost).length;
+        return el("section", { className: "card" }, el("h2", { textContent: set.name + " · " + ({ ng: "무급" }[set.parts[0][1]] || set.parts[0][1].toUpperCase() + "급") }), el("ul", {}, ...set.effects.map(effect => el("li", { textContent: effect }))),
+          set.note ? el("p", { className: "muted", textContent: set.note }) : null, el("table", {}, el("tbody", {}, ...set.parts.map(([id]) => line(id)))),
+          el("p", { className: "total", textContent: lacking === costs.length ? "가격 정보 없음" : "합계 " + won(costs.reduce((sum, cost) => sum + (cost?.cost || 0), 0)) + (lacking ? " + 가격 없는 부위 " + lacking + "개" : "") }),
+          ...set.extras.map(extra => el("div", {}, el("small", { textContent: extra.when + ": " + extra.effects.join(" · ") }), extra.parts.length ? el("table", {}, el("tbody", {}, ...extra.parts.map(line))) : null)));
+      })));
+    }
+  },
+  raid: {
+    title: "레이드 보스", about: "잡은 시각을 적어 두면 다시 나타날 시간대를 보여 줍니다. 처치 후 12~21시간 사이에 등장합니다(레거시 서버 공식 안내 12 + 9시간). 기록은 이 브라우저에만 저장됩니다.",
+    tools: () => [control("search", "q", "이름", { input: { placeholder: "보스, 지역" } }), control("select", "sort", "정렬", { list: { level: "레벨순", next: "등장이 가까운 순" }, start: "level" })],
+    draw() {
+      const kills = memory("raid") || {}, found = matcher(value("q")), now = Date.now(), first = boss => kills[boss.slug] ? kills[boss.slug] + 12 * 36e5 : null;
+      const save = (slug, time) => { if (time) kills[slug] = time; else delete kills[slug]; remember("raid", kills); draw(); };
+      const clock = time => new Date(time).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+      const local = time => new Date(time - new Date(time).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+      const rows = bosses.filter(boss => found(boss.ko, boss.en, ...boss.areas)).sort((a, b) => value("sort") === "next" ? last(first(a), first(b)) || first(a) - first(b) || a.level - b.level : a.level - b.level);
+      show(["보스", ">레벨", "지역", "등장 예상", "잡은 시각"], rows, boss => {
+        const open = first(boss), end = open + 9 * 36e5;
+        const state = !open ? "기록 없음" : now < open ? "약 " + Math.ceil((open - now) / 36e5) + "시간 뒤부터" : now < end ? "지금 등장 가능" : "이미 등장했을 시간";
+        const time = el("input", { type: "datetime-local", value: open ? local(kills[boss.slug]) : "", max: local(now), ariaLabel: boss.ko + " 잡은 시각" });
+        time.addEventListener("change", () => { const at = new Date(time.value).getTime(); save(boss.slug, Number.isFinite(at) ? Math.min(at, Date.now()) : null); });
+        return el("tr", {}, nameCell(boss.ko, boss.en), cell(String(boss.level), "n"), cell(boss.areas.join(", ") || "정보 없음"),
+          cell([el("span", { className: open && now >= open ? "good" : "", textContent: state }), open ? el("small", { textContent: clock(open) + " ~ " + clock(end) }) : null].filter(Boolean)),
+          cell([time, " ", el("button", { type: "button", textContent: "방금 잡음", onclick: () => save(boss.slug, Date.now()) }), open ? el("button", { type: "button", textContent: "지우기", onclick: () => save(boss.slug, null) }) : ""]));
+      });
+    }
+  }
+};
+function spark(days) {
+  if (days.length < 3) return "—";
+  const list = days.map(day => day[1]), low = Math.min(...list), high = Math.max(...list), space = high - low || 1;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "polyline"), title = document.createElementNS(svg.namespaceURI, "title");
+  svg.setAttribute("viewBox", "0 0 104 28"); svg.setAttribute("class", "spark"); svg.setAttribute("role", "img");
+  title.textContent = shortDate(days[0][0]) + "부터 최저 " + won(low) + ", 최고 " + won(high);
+  path.setAttribute("points", list.map((price, i) => (2 + i * 100 / (list.length - 1)).toFixed(1) + "," + (25 - (price - low) / space * 22).toFixed(1)).join(" "));
+  for (const [key, text] of [["fill", "none"], ["stroke", "#2b7c6b"], ["stroke-width", "2"], ["stroke-linejoin", "round"]]) path.setAttribute(key, text);
+  svg.append(title, path);
+  return svg;
+}
+function draw() { views[current].draw(); }
+function open() {
+  const next = location.hash.slice(1);
+  current = views[next] ? next : "trend"; limit = 60;
+  const view = views[current];
+  get("title").textContent = document.title = view.title; get("about").textContent = view.about;
+  get("tools").replaceChildren(...view.tools());
+  // 가이드 안에서는 왼쪽 메뉴로 이동하므로, 따로 열었을 때만 메뉴를 보여 줍니다.
+  get("views").hidden = window.top !== window;
+  get("views").replaceChildren(...Object.entries(views).map(([key, item]) => { const link = el("a", { href: "#" + key, textContent: item.title }); if (key === current) link.setAttribute("aria-current", "page"); return link; }));
+  draw();
+}
+let loading = false, live = false;
+async function refresh() {
+  if (loading) return;
+  loading = true;
+  const old = "저장된 시세 (" + shortDate(saved.date) + " 기준)";
+  try {
+    const response = await fetch(sheet, { signal: AbortSignal.timeout(15000), cache: "no-store" });
+    if (!response.ok) throw Error(response.status);
+    const items = parseSheet(await response.text());
+    if (items) {
+      useMarket(items); live = true; get("sync").textContent = "구글 시트 최신 시세";
+      // 입력 중이거나 펼쳐 본 재료가 있으면 다음에 다시 그립니다.
+      if (!get("view").querySelector("details[open], input:focus")) draw();
+    } else if (!live) get("sync").textContent = old;
+  } catch { get("sync").textContent = live ? "구글 시트 연결 지연 · 최근 확인한 시세" : "구글 시트에 연결하지 못했습니다 · " + old; }
+  finally { loading = false; }
+}
+useMarket(saved.items.map(item => ({ ...item, date: saved.date })));
+addEventListener("hashchange", open);
+open();
+void refresh();
+setInterval(() => { if (!document.hidden) void refresh(); }, 300000);
+</script>
+</html>

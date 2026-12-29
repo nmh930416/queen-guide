@@ -670,5 +670,9 @@ window.QueenChronicleData={"c1":{"classes":[["fighter","Human Fighter"],["mage",
     frame.title="재료 가격";frame.src="material-prices.html";frame.style.height="min(780px, 78vh)";
     section.append(frame);root.replaceChildren(section);
   }
-  window.QueenGuide={renderQuests,renderClasses,renderCatalogue,renderTracker,renderMaterialPrices,spawn};
+  window.QueenGuide={renderQuests,renderClasses,renderCatalogue,renderTracker,renderMaterialPrices,spawn,renderMarket(root,view){
+    const section=make("section",undefined,"queen-quest"),frame=make("iframe",undefined,"queen-tracker-frame");
+    frame.title={"trend":"시세 변동","craft":"제작 손익","income":"몬스터 수입","sets":"세트 비용","raid":"레이드 보스"}[view];frame.src="market.html#"+view;frame.style.height="min(900px, 82vh)";
+    section.append(frame);root.replaceChildren(section);
+  }};
 })();
