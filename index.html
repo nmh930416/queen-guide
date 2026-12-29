@@ -1587,7 +1587,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       mode = tab; fitLevel();
       const recommender = mode === "spoil-zones";
       byId("content").innerHTML = section(recommender?"스포일 추천 사냥터":"스포일 검색",
-        recommender?"내 레벨에 맞는 몬스터 가운데 스포일 재료 시세가 좋은 사냥터를 추천합니다. 목표 아이템을 고르면 그 아이템 기준으로 바뀝니다.":"아이템으로 수급처를 찾거나, 몬스터·사냥터 이름으로 스포일 목록을 확인하세요.",
+        recommender?"내 레벨에 맞는 몬스터가 모여 있고 스포일 재료 시세가 좋은 사냥터를 추천합니다. 목표 아이템을 고르면 그 아이템 기준으로 바뀝니다.":"아이템으로 수급처를 찾거나, 몬스터·사냥터 이름으로 스포일 목록을 확인하세요.",
         (recommender?controlsZones():controlsSearch())+sourceInfo());
       activeRanges();
       if (recommender) { drawGoal(); drawZones(); }
@@ -1684,7 +1684,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       {key:"rank",label:"추천 순위",value:z=>z.rank},
       {key:"location",label:"사냥터 이름",value:z=>z.location.name},
       {key:"level",label:"추천 몬스터 레벨",value:z=>z.top[0].row.level},
-      {key:"count",label:"대상 몬스터 수",desc:true,value:z=>z.monsterCount},
+      {key:"count",label:"모인 몬스터 수",desc:true,value:z=>z.monsterCount},
       {key:"income",label:"100마리 예상 수입",desc:true,value:z=>z.income},
       {key:"per",label:"HP 1,000당 수입",desc:true,value:z=>z.per}
     ],"추천순");
@@ -1698,23 +1698,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       byId("sp-max").value=fit?mine+3:99;
     }
     function drawValueZones(el,filter) {
-      const mine=getPlayerLevel(), controls=valueSort.controls(), won=value=>fmt(Math.round(value));
+      const mine=getPlayerLevel(), controls=valueSort.controls(), won=value=>fmt(Math.round(value)), heads=count=>fmt(Math.max(1,Math.round(count)))+'마리';
       const zones=QueenSpoil.recommend(catalogue().rows,{...filter,all:valueAll}), start=zonePage*pageSize;
       visibleZones=valueSort.rows(zones).slice(start,start+pageSize);
       QueenSpoil.refresh(()=>{if(mode==="spoil-zones" && !goal && byId("sp-results"))redrawResults();});
       const option='<label class="check"><input type="checkbox" id="sp-value-all"'+(valueAll?" checked":"")+'> 레시피, 주문서, 장비 스포일도 계산</label>';
       const head='<div class="sp-meta"><strong>몬스터 '+fmt(filter.minLevel)+'–'+fmt(filter.maxLevel)+'레벨 스포일 추천 사냥터</strong><span>'+fmt(zones.length)+'곳</span></div>'+
         '<p class="sp-method">'+(mine?'':'위에서 내 캐릭터 레벨을 입력하면 레벨에 맞는 몬스터만 추천합니다. ')+
-        '재료 시세 × 평균 수량 × 스포일 확률을 몬스터 HP로 나눠, 사냥터마다 가장 좋은 몬스터 최대 3종의 평균으로 순위를 매깁니다. 판매 상점이 3곳 이상인 시세만 씁니다. · '+esc(QueenSpoil.label)+'</p>'+option+controls;
+        '재료 시세 × 평균 수량 × 스포일 확률을 몬스터 HP로 나눈 값에, 한자리에 모인 대상 몬스터 수를 함께 반영합니다. 15마리면 절반만 인정하고, 그보다 적으면 순위가 크게 내려갑니다. 판매 상점이 3곳 이상인 시세만 씁니다. · '+esc(QueenSpoil.label)+'</p>'+option+controls;
       if(!zones.length){el.innerHTML=head+empty("이 레벨대에는 시세가 확인된 스포일 재료가 없습니다. 레벨 범위를 넓혀 보세요.");return;}
-      const lines=visibleZones.map((z,i)=>'<tr><td class="index">'+z.rank+'</td><td>'+linkedName("zone",i,z.location.name,z.location.en)+'<span class="minor">대상 '+fmt(z.monsterCount)+'종</span></td><td>'+
-        z.top.map((m,k)=>k?'<span class="minor">Lv. '+fmt(m.row.level)+' '+esc(m.row.monsterName)+'</span>':
-          '<span class="sp-lv">'+levelLabel(m.row)+'</span><button class="mon-name" data-sp-zone-mon="'+i+'">'+esc(m.row.monsterName)+'</button>').join("")+'</td><td style="min-width:10.5rem">'+
+      const lines=visibleZones.map((z,i)=>'<tr><td class="index">'+z.rank+'</td><td style="min-width:7.5rem">'+linkedName("zone",i,z.location.name,z.location.en)+'<span class="minor">'+link(pointUrl(z.spot),"몰린 곳 지도",true)+'</span></td><td class="num"><strong>'+fmt(z.monsterCount)+'마리</strong><span class="minor">'+(z.monsterCount>=20?'많음':z.monsterCount>=10?'보통':'적음')+'</span></td><td style="min-width:11.5rem">'+
+        z.top.slice(0,4).map((m,k)=>k?'<span class="minor">Lv. '+fmt(m.row.level)+' '+esc(m.row.monsterName)+' '+heads(m.count)+'</span>':
+          '<span class="sp-lv">'+levelLabel(m.row)+'</span><button class="mon-name" data-sp-zone-mon="'+i+'">'+esc(m.row.monsterName)+'</button> <span class="minor">'+heads(m.count)+'</span>').join("")+'</td><td style="min-width:10.5rem">'+
         z.top[0].goods.slice(0,3).map(g=>'<div>'+itemLabel(catalogue().itemById(g.row.itemId))+' <span class="minor">100마리 '+won(g.value*100)+' 아데나</span></div>').join("")+'</td>'+
         '<td class="num positive">'+won(z.income)+'</td><td class="num">'+won(z.per)+'</td></tr>').join("");
       el.innerHTML=head+'<div class="table-scroll"><table class="sp-table"><thead><tr>'+valueSort.header("rank","추천 순위","rank-col")+valueSort.header("location","사냥터")+
-        valueSort.header("level","추천 몬스터")+'<th>주요 스포일</th>'+valueSort.header("income","100마리 수입","num")+valueSort.header("per","HP 1,000당","num")+'</tr></thead><tbody>'+lines+'</tbody></table></div>'+
-        pager(zonePage,zones.length,"zones")+'<p class="caption sp-note">수입은 스포일에 모두 성공했을 때의 재료 값이며 아데나와 일반 드롭은 넣지 않았습니다. 몬스터 밀집도, 재출현 시간, 스포일 스킬 성공률은 순위에 반영되지 않습니다.</p>';
+        valueSort.header("count","모인 몬스터","num")+valueSort.header("level","추천 몬스터")+'<th>주요 스포일</th>'+valueSort.header("income","100마리 수입","num")+valueSort.header("per","HP 1,000당","num")+'</tr></thead><tbody>'+lines+'</tbody></table></div>'+
+        pager(zonePage,zones.length,"zones")+'<p class="caption sp-note">수입은 스포일에 모두 성공했을 때의 재료 값이며 아데나와 일반 드롭은 넣지 않았습니다. 모인 몬스터는 좌표 3,000 안에 나오는 대상 몬스터 수이며, 구역으로만 알려진 몬스터는 구역에 고르게 있다고 보고 셉니다. 재출현 시간, 다른 파티와의 경쟁, 스포일 스킬 성공률은 자료가 없어 반영하지 못합니다.</p>';
     }
     function openSearch(f, text="", searchKind="all") {
       query=text; kind=searchKind; focus=f; page=0;
@@ -1730,19 +1730,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
     function showZone(zone) {
       selectedZone=zone;
       memberPage=0;
-      const {minLevel,maxLevel}=levels(), metric=zone.metric==="expected"?"expected":"chance", score=row=>zone.metric==="value"?QueenSpoil.worth(row,valueAll):row[metric];
+      const {minLevel,maxLevel}=levels(), metric=zone.metric==="expected"?"expected":"chance";
       const bestByMonster=new Map();
       for (const row of catalogue().forLocation(zone.location.id)) {
-        if (row.level<minLevel || row.level>maxLevel || !(row.chance>0) || (zone.metric==="value" && (row.isBoss || !score(row))) || (goal && row.itemId!==goal.id)) continue;
+        if (row.level<minLevel || row.level>maxLevel || !(row.chance>0) || (goal && row.itemId!==goal.id)) continue;
         const existing=bestByMonster.get(row.monsterKey);
-        if (!existing || score(row)>score(existing)) bestByMonster.set(row.monsterKey,row);
+        if (!existing || row[metric]>existing[metric]) bestByMonster.set(row.monsterKey,row);
       }
-      members=[...bestByMonster.values()].sort((a,b)=>score(b)-score(a) || a.level-b.level || a.monsterName.localeCompare(b.monsterName,"ko"));
+      members=[...bestByMonster.values()].sort((a,b)=>b[metric]-a[metric] || a.level-b.level || a.monsterName.localeCompare(b.monsterName,"ko"));
+      if(zone.metric==="value")members=zone.top.map(m=>m.goods[0].row);
       showDialog('<div class="detail-head"><div><h2>'+named(zone.location.name,zone.location.en)+'</h2><p class="hint">'+chronicle.toUpperCase()+' · '+
-        (goal?itemLabel(goal)+' 수급처':zone.metric==="value"?'몬스터별로 가장 값나가는 스포일':'몬스터별 최고 확률 아이템')+' · 대상 '+fmt(members.length)+'종</p></div></div>'+
+        (goal?itemLabel(goal)+' 수급처':zone.metric==="value"?'한자리에 모인 '+fmt(zone.monsterCount)+'마리의 가장 값나가는 스포일':'몬스터별 최고 확률 아이템')+' · 대상 '+fmt(members.length)+'종</p></div></div>'+
         '<p class="sp-method">몬스터 이름을 누르면 출현 위치와 외부 지도 링크를 확인할 수 있습니다.</p>'+
-        '<div id="sp-zone-members"></div><div class="sp-links"><button class="small-btn" data-sp-all-zone>이 사냥터의 스포일 전체 보기</button>'+
-        link(zone.location.url,"L2Hub 사냥터")+'</div>');
+        '<div id="sp-zone-members"></div><div class="sp-links">'+(zone.metric==="value"?link(pointUrl(zone.spot),"몰린 곳 지도",true):'<button class="small-btn" data-sp-all-zone>이 사냥터의 스포일 전체 보기</button>'+
+        link(zone.location.url,"L2Hub 사냥터"))+'</div>');
       drawMembers();
     }
     function drawMembers() {
