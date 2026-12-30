@@ -2,7 +2,7 @@
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>시세 · 제작 · 수입</title>
+<title>시세 · 제작</title>
 <style>
   @font-face{font-family:Pretendard;src:url(pretendard.woff2) format("woff2");font-weight:45 920;font-display:swap}
   *{box-sizing:border-box}[hidden]{display:none!important}
@@ -14,7 +14,7 @@
   .tools{position:sticky;top:0;z-index:2;display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:12px 0;background:#f5f9f8}
   .tools label{display:grid;gap:3px;font-size:.82rem;color:#4f6964}.tools label.check{display:flex;align-items:center;gap:6px;min-height:42px;font-size:.95rem;color:inherit}
   input,select,button{font:inherit;color:inherit;padding:8px 11px;border:1px solid #8fa8a2;border-radius:8px;background:white}
-  input[type=search]{width:min(19rem,82vw)}input[type=number]{width:5.4rem}input[type=checkbox]{width:18px;height:18px;padding:0}
+  input[type=search]{width:min(19rem,82vw)}input[type=checkbox]{width:18px;height:18px;padding:0}
   button{cursor:pointer}button:hover{background:#eef6f4}
   :focus-visible{outline:3px solid #7cbcae;outline-offset:1px}
   .wrap{overflow-x:auto;border:1px solid #cbdad6;border-radius:10px;background:white}
@@ -25,7 +25,7 @@
   .up{color:#a3372f}.down{color:#1f5f9e}.good{color:#14694f;font-weight:700}.bad{color:#a3372f;font-weight:700}
   .name{display:flex;gap:10px;align-items:flex-start;min-width:11rem}
   .tile{flex:none;display:inline-block;--s:32px;width:calc(var(--s) + 2px);height:calc(var(--s) + 2px);border:1px solid #17302c;border-radius:6px;background:#17302c no-repeat;background-size:100% 100%;vertical-align:middle}
-  .item{display:flex;gap:8px;align-items:center}.item .tile{--s:24px}details .item{min-width:9rem;word-break:keep-all}details td{white-space:nowrap}details .item div{white-space:normal}small .tile{--s:16px;border-radius:4px;margin-right:3px}.pick{white-space:nowrap;margin-right:8px}
+  .item{display:flex;gap:8px;align-items:center}.item .tile{--s:24px}details .item{min-width:9rem;word-break:keep-all}details td{white-space:nowrap}details .item div{white-space:normal}
   details summary{cursor:pointer;color:#14544d;font-size:.88rem}details table{margin-top:6px;font-size:.9rem}details td{padding:4px 8px}
   .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,21rem),1fr));gap:12px}
   .card{padding:14px;border:1px solid #cbdad6;border-radius:10px;background:white}.card h2{margin:0;font-size:1.1rem}.card ul{margin:6px 0 10px;padding-left:1.1rem}
@@ -209,41 +209,6 @@ const views = {
           cell(row.missing.length ? [won(row.cost) + " 이상", el("small", { textContent: "시세 없는 재료 " + row.missing.length + "종" })] : won(row.cost), "n"),
           cell(row.sell == null ? "—" : won(row.sell * row.count), "n"), cell(row.profit == null ? "—" : signed(row.profit), "n " + (row.profit > 0 ? "good" : row.profit < 0 ? "bad" : "")), cell(row.rate == null ? "—" : percent(row.rate), "n"));
       });
-    }
-  },
-  income: {
-    title: "몬스터 예상 수입", about: "한 마리를 잡을 때의 평균 아데나에, 확률 0.1% 이상인 드롭과 스포일을 시세로 더한 값입니다. 내 레벨을 넣으면 레벨 차이에 따른 감소를 반영합니다.",
-    tools: () => [control("number", "level", "내 레벨", { input: { min: 1, max: 80, placeholder: "미입력" } }),
-      control("number", "from", "몬스터 레벨", { input: { min: 1, max: 80 }, start: 1 }), control("number", "to", "까지", { input: { min: 1, max: 80 }, start: 80 }),
-      control("select", "by", "보기", { list: { monster: "몬스터별", place: "사냥터별 평균" }, start: "monster" }),
-      control("select", "sort", "정렬", { list: { hp: "HP 1,000당 수입", total: "마리당 수입" }, start: "hp" }),
-      control("search", "q", "이름", { input: { placeholder: "몬스터, 사냥터, 드롭 아이템" } }), control("checkbox", "spoil", "스포일 포함")],
-    draw() {
-      const found = matcher(value("q")), level = Number(value("level")), from = Number(value("from")) || 1, to = Number(value("to")) || 99, spoil = !!value("spoil"), sort = value("sort") || "hp";
-      const list = game.monsters.filter(m => m[2] >= from && m[2] <= to).map(m => {
-        const [ko, en, lv, hp, adena, places, drops] = m, [money, loot] = game.gap[level > 0 ? Math.min(19, Math.max(0, level - lv)) : 0];
-        const goods = drops.map(([id, amount, spoiled]) => ({ id, spoiled, worth: price(id) == null ? 0 : price(id) * amount * loot, known: price(id) != null }));
-        const sum = kind => goods.filter(good => good.spoiled === kind).reduce((total, good) => total + good.worth, 0);
-        const drop = sum(0), extra = sum(1), total = adena * money + drop + (spoil ? extra : 0);
-        return { ko, en, lv, hp, places: places.map(at => game.places[at]), adena: adena * money, drop, extra, total, per: total / hp * 1000, goods };
-      });
-      const order = (a, b) => sort === "total" ? b.total - a.total : b.per - a.per;
-      const best = goods => goods.filter(good => good.worth > 0 && (spoil || !good.spoiled)).sort((a, b) => b.worth - a.worth).slice(0, 3).map(good => el("span", { className: "pick" }, tile(good.id), itemName(good.id) + (good.spoiled ? "(스포일)" : "") + " " + won(good.worth)));
-      if (value("by") === "place") {
-        const byPlace = new Map();
-        for (const row of list) for (const place of row.places) { if (!byPlace.has(place)) byPlace.set(place, []); byPlace.get(place).push(row); }
-        const mean = (rows, key) => rows.reduce((sum, row) => sum + row[key], 0) / rows.length;
-        const rows = [...byPlace].map(([place, members]) => ({ place, members: members.sort(order), total: mean(members, "total"), adena: mean(members, "adena"), per: mean(members, "per") }))
-          .filter(row => found(row.place, ...row.members.map(member => member.ko))).sort(order);
-        return show(["사냥터", "레벨", ">평균 아데나", ">평균 수입", ">HP 1,000당"], rows, row => {
-          const levels = row.members.map(member => member.lv);
-          return el("tr", {}, nameCell(row.place, "", el("small", { textContent: "몬스터 " + levels.length + "종 · 가장 나은 몬스터 " + row.members[0].ko })), cell(Math.min(...levels) + "–" + Math.max(...levels)), cell(won(row.adena), "n"), cell(won(row.total), "n good"), cell(won(row.per), "n"));
-        });
-      }
-      const rows = list.filter(row => found(row.ko, row.en, ...row.places, ...row.goods.map(good => itemName(good.id)))).sort(order);
-      show(["몬스터", ">레벨", ">아데나", ">드롭", ">스포일", ">예상 수입", ">HP 1,000당"], rows, row => el("tr", {},
-        nameCell(row.ko, row.en, el("div", {}, row.places.length ? el("small", { textContent: row.places.join(", ") }) : null, row.goods.length ? el("small", {}, ...best(row.goods)) : null)),
-        cell(String(row.lv), "n"), cell(won(row.adena), "n"), cell(won(row.drop), "n"), cell(won(row.extra), "n"), cell(won(row.total), "n good"), cell(won(row.per), "n")));
     }
   },
   sets: {
