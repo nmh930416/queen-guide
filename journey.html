@@ -24,6 +24,9 @@
   .total{margin:10px 0 6px;font-size:1.25rem;font-weight:700}
   .steps button{display:grid;grid-template-columns:2rem minmax(0,1fr) minmax(0,9.5rem);gap:8px;width:100%;padding:9px 6px;border:0;border-top:1px solid #e2ebe9;border-radius:0;background:none;text-align:left}
   @media(max-width:560px){.steps button{grid-template-columns:1.4rem minmax(0,1fr) 5.4rem}}
+  .steps li{display:flex;align-items:stretch;border-top:1px solid #e2ebe9}.steps li>button:first-child{border-top:0}.steps .where{display:block;flex:0 0 auto;width:auto;border-top:0;color:#14544d;text-decoration:underline}.steps li.seen .where{font-weight:700;background:#eef6f4}
+  .job{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}.job aside{position:sticky;top:8px}@media(max-width:820px){.job{grid-template-columns:minmax(0,1fr)}.job aside{position:static;order:-1}}
+  .spot{cursor:pointer;border:1px solid #cbdad6;border-radius:8px}.spot text{font-size:12px;text-anchor:middle;fill:#4f6964;paint-order:stroke;stroke:white;stroke-width:4px}.spot .goal{font-weight:700;font-size:14px;fill:#a81f1b}.spot .home{font-weight:700;fill:#1f5590}
   .steps button:hover{background:#eef6f4}.steps .done{color:#5d736e;text-decoration:none}.steps .now{background:#fbf4dc}.steps span{overflow-wrap:anywhere}
 </style>
 <main>
@@ -36,7 +39,7 @@
 <script src="journey-data.js"></script>
 <script>
 "use strict";
-const { stops, fares, grounds, classes, quests } = window.QueenJourney;
+const { stops, fares, grounds, classes, quests, photoBase } = window.QueenJourney;
 const get = id => document.getElementById(id), won = value => new Intl.NumberFormat("ko-KR").format(value);
 const memory = key => { try { return JSON.parse(localStorage.getItem("queen-journey-" + key)); } catch { return null; } };
 const remember = (key, value) => { try { localStorage.setItem("queen-journey-" + key, JSON.stringify(value)); } catch { } };
@@ -69,6 +72,40 @@ function route(from, to) {
   const way = [];
   for (let at = to; at !== from; at = came[at][0]) way.unshift(came[at]);
   return way;
+}
+// 게임의 실제 월드맵(L2Hub)에 위치를 표시합니다. QueenSight의 SpotMap과 같은 방식이며 지도 1픽셀은 좌표 200입니다.
+const pairsOf = (list, skip) => Array.from({ length: (list.length - skip) / 2 }, (_, i) => [list[skip + i * 2], list[skip + i * 2 + 1]]);
+const worlds = [["aden-c1.jpg", 1642, 1476, 655, 160], ["elmore-c1.jpg", 1312, 984, 330, 1310]];
+function spotMap([, , stop, , , , pins], wide = false) {
+  const W = 360, H = 330, all = pins.flatMap(pin => pairsOf(pin, 1)), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const world = worlds.find(([, w, h, x, y]) => all.some(p => x + p[0] * .005 >= 0 && x + p[0] * .005 <= w && y + p[1] * .005 >= 0 && y + p[1] * .005 <= h));
+  if (!world) return el("p", { className: "muted", textContent: "지도에 표시할 위치가 없습니다." });
+  const [file, width, height, zeroX, zeroY] = world, on = p => [zeroX + p[0] * .005, zeroY + p[1] * .005], inside = p => { const [x, y] = on(p); return x >= 0 && y >= 0 && x <= width && y <= height; };
+  const home = stop && inside(stops[stop][6]) ? stops[stop][6] : null, shown = all.map(on);
+  if (home && Math.min(...all.map(p => far(p, home))) < 60000) shown.push(on(home));
+  const xs = shown.map(p => p[0]), ys = shown.map(p => p[1]), left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+  let unit = Math.max(.5, (right - left) * 1.45 / W, (bottom - top) * 1.45 / H); if (wide) unit = Math.max(1.6, unit * 2);
+  unit = Math.min(unit, width / W, height / H);
+  const x0 = Math.max(0, Math.min(width - unit * W, (left + right - unit * W) / 2)), y0 = Math.max(0, Math.min(height - unit * H, (top + bottom - unit * H) / 2));
+  const at = p => { const [x, y] = on(p); return [(x - x0) / unit, (y - y0) / unit]; };
+  const image = draw("image", { href: "https://l2hub.info/s/map/" + file, x: -x0 / unit, y: -y0 / unit, width: width / unit, height: height / unit, preserveAspectRatio: "none" });
+  const map = draw("svg", { viewBox: "0 0 " + W + " " + H, class: "spot", role: "button", tabindex: 0, "aria-label": pins[0][0] + " 위치, 게임 지도. 누르면 " + (wide ? "가깝게" : "넓게") + " 봅니다" }, image);
+  const turn = () => { const next = spotMap([, , stop, , , , pins], !wide); map.replaceWith(next); next.focus({ preventScroll: true }); };
+  map.addEventListener("click", turn); map.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); turn(); } });
+  image.addEventListener("error", () => { if (map.isConnected) map.replaceWith(el("p", { className: "muted", textContent: "게임 지도를 불러오지 못했습니다. 인터넷을 확인하고 위치를 다시 누르세요." })); });
+  const dot = (p, r, fill) => { const [cx, cy] = at(p); map.append(draw("circle", { cx, cy, r, fill, stroke: "white", "stroke-width": 2 })); }, used = [];
+  const name = (p, text, kind, must) => {
+    const [x, y] = at(p), w = text.length * 12 + 6, cx = Math.max(w / 2 + 2, Math.min(W - w / 2 - 2, x)), boxes = [y + 10, y - 28].map(t => [cx - w / 2, t, cx + w / 2, t + 18]);
+    let box = boxes.find(b => b[1] > 0 && b[3] < H && !used.some(u => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1]));
+    if (!box) { if (!must) return; box = boxes[0]; }
+    used.push(box); const node = draw("text", { x: cx, y: box[1] + 14, class: kind }); node.textContent = text; map.append(node);
+  };
+  const near = home && at(home).every((v, i) => v >= 0 && v <= [W, H][i]); // 멀면 지도 밖에 있습니다.
+  if (near) dot(home, 6, "#2f6fb5");
+  for (const pin of pins) for (const p of pairsOf(pin, 1)) dot(p, pin.length > 3 ? 4.5 : 7, "#d0312d");
+  pins.forEach((pin, i) => name(pairsOf(pin, 1).reduce((a, b) => home && far(b, home) < far(a, home) ? b : a), pin[0], "goal", !i));
+  if (near) name(home, ["coast", "darkforest", "wasteland"].includes(stop) ? "도착 지점" : "게이트키퍼", "home", false);
+  return map;
 }
 const known = key => Object.hasOwn(stops, key ?? "") ? key : "";
 let from = known(memory("from")) || "gludin", to = known(memory("to"));
@@ -116,7 +153,13 @@ const views = {
       const choose = item => { remember("job", item.ko); views.transfer.draw(); };
       const keep = values => { for (const [n, value] of values) if (value > 0) done[key(n)] = value; else delete done[key(n)]; remember("done", done); views.transfer.draw(all ? "all" : number); };
       const mark = value => keep(all ? job.quests.map(n => { const size = turns.slice(0, value).filter(turn => turn[0] === n).length; return [n, value > at ? Math.max(size, count(n)) : Math.min(size, count(n))]; }) : [[number, value]]);
-      const last = turns.filter(over).pop();
+      const last = turns.filter(over).pop(), side = el("aside", { className: "box" });
+      const spot = i => {
+        const step = stepOf(turns[i]), [, where, , , hint, photo, pins] = step;
+        side.replaceChildren(el("h2", { textContent: i + 1 + "단계 · " + (where || "장소 없음") }), el("p", { className: "muted", textContent: pins.length ? pins.map(pin => pin[0]).slice(0, 3).join(", ") : "" }), spotMap(step), ...hint.split(" · ").filter(Boolean).map(text => el("p", { textContent: text })),
+          ...(photo ? [el("p", {}, el("a", { href: photoBase + encodeURIComponent(photo), target: "_blank", rel: "noopener noreferrer", textContent: "위치 사진 보기 (sorepair.co.kr)" }))] : []), el("small", { textContent: "지도를 누르면 넓게 봅니다. 빨간 점이 목적지, 파란 점이 도착 지점입니다. 게임 지도는 L2Hub에서 불러오며, 사진은 뒤 버전 화면이라 조금 다를 수 있습니다." }));
+        document.querySelectorAll(".steps li").forEach((row, n) => row.classList.toggle("seen", n === i));
+      };
       const list = el("select", { onchange: () => choose(classes.find(item => item.ko === list.value)) }, ...[["1차 전직", ""], ["2차 전직", 1]].map(([label, second]) =>
         el("optgroup", { label }, ...classes.filter(item => item.race === job.race && !!item.from === !!second).map(item => el("option", { value: item.ko, textContent: item.ko + " (" + item.en + ")" })))));
       list.value = job.ko;
@@ -126,13 +169,15 @@ const views = {
         el("div", { className: "row" }, ...[...new Set(classes.map(item => item.race))].map(race => { const button = el("button", { type: "button", textContent: race, onclick: () => choose(classes.find(item => item.race === race)) }); button.setAttribute("aria-pressed", race === job.race); return button; }), list),
         el("div", { className: "row" }, ...job.quests.map(n => tab("Lv" + quests[n].level + " " + quests[n].ko + " · " + share(count(n), quests[n].steps.length), n, !all && n === number)),
           job.from ? tab("Lv39 한 번에 돌기 · " + share(job.quests.reduce((sum, n) => sum + count(n), 0), job.plan.length), "all", all) : null),
-        el("div", { className: "box" }, el("h2", { textContent: all ? job.ko + " 2차 전직 한 번에 돌기" : quest.ko + " (" + quest.en + ")" }), all ? el("p", { className: "muted", textContent: "세 퀘스트를 모두 받을 수 있는 39레벨부터 이 순서로 돌 수 있습니다." }) : el("p", { className: "muted" }, "시작 NPC " + quest.npc + " · " + stops[quest.stop][0] + " 쪽 · ", el("a", { href: "https://l2hub.info/c1/quests/" + quest.slug, target: "_blank", rel: "noopener", textContent: "L2Hub 원문" })),
+        el("div", { className: "job" }, el("div", { className: "box" }, el("h2", { textContent: all ? job.ko + " 2차 전직 한 번에 돌기" : quest.ko + " (" + quest.en + ")" }), all ? el("p", { className: "muted", textContent: "세 퀘스트를 모두 받을 수 있는 39레벨부터 이 순서로 돌 수 있습니다." }) : el("p", { className: "muted" }, "시작 NPC " + quest.npc + " · " + stops[quest.stop][0] + " 쪽 · ", el("a", { href: "https://l2hub.info/c1/quests/" + quest.slug, target: "_blank", rel: "noopener", textContent: "L2Hub 원문" })),
           el("div", { className: "row" }, el("button", { type: "button", className: "main", textContent: near ? stops[near][0] + "까지 길찾기" : "다음 장소까지 길찾기", disabled: !near, onclick: () => { to = near; location.hash = "travel"; } }), el("button", { type: "button", textContent: "한 단계 되돌리기", disabled: !last, onclick: () => keep([last]) })),
           el("ol", { className: "steps" }, ...turns.map((turn, i) => {
-            const [text, where, , tip] = stepOf(turn);
+            const [text, where, , tip] = stepOf(turn), look = el("button", { type: "button", className: "where", textContent: "위치", title: "지도에서 보기", onclick: () => { spot(i); if (matchMedia("(max-width:820px)").matches) side.scrollIntoView({ block: "start" }); } });
+            look.setAttribute("aria-label", i + 1 + "단계 위치 보기");
             return el("li", {}, el("button", { type: "button", className: over(turn) ? "done" : i === at ? "now" : "", onclick: () => mark(i + 1) }, el("span", { textContent: over(turn) ? "✓" : i + 1 }),
-              el("span", {}, all ? el("small", { textContent: quests[turn[0]].ko + " " + (turn[1] + 1) }) : null, all ? el("br") : null, text, tip ? el("br") : null, tip ? el("small", { textContent: "※ " + tip }) : null), el("small", { textContent: where || "—" })));
-          }))));
+              el("span", {}, all ? el("small", { textContent: quests[turn[0]].ko + " " + (turn[1] + 1) }) : null, all ? el("br") : null, text, tip ? el("br") : null, tip ? el("small", { textContent: "※ " + tip }) : null), el("small", { textContent: where || "—" })), look);
+          }))), side));
+      spot(Math.min(at, turns.length - 1));
     }
   }
 };
