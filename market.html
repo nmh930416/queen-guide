@@ -45,6 +45,7 @@
   <p id="sync" class="muted"></p>
   <p class="muted">가격 자료: <a href="https://l2reborn.tools/ko" target="_blank" rel="noopener">L2Reborn.tools</a>의 상점 시세. 거래가 적은 아이템은 실제 가격과 다를 수 있습니다.</p>
 </main>
+<script src="typing.js"></script>
 <script src="market-data.js"></script>
 <script>
 "use strict";
@@ -58,7 +59,11 @@ const percent = value => (value > 0 ? "+" : value < 0 ? "−" : "") + Math.abs(v
 const shortDate = text => /^\d{6}$/.test(text) ? text.slice(2, 4) + "." + text.slice(4) : "";
 const plain = text => String(text).toLowerCase().replace(/[\s\-—:()]/g, "");
 const initials = text => [...plain(text)].map(c => c >= "가" && c <= "힣" ? "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"[Math.floor((c.charCodeAt(0) - 44032) / 588)] : c).join("");
-const matcher = query => { const key = plain(query); return (...names) => !key || names.some(name => name && (plain(name).includes(key) || initials(name).includes(key))); };
+// 모든 이름. 친 그대로 찾아 없을 때만 한영을 바꿔 읽습니다.
+let everyName = null;
+const known = key => (everyName ??= [...[...market.values()].flatMap(item => [item.ko, item.en]), ...Object.values(game.items).flat(), ...game.catalog.flatMap(row => [row[1], row[2], ...row[3].split("|")]), ...game.sets.map(set => set.name), ...bosses.flatMap(boss => [boss.ko, boss.en, ...boss.areas])]
+  .filter(Boolean).flatMap(name => [plain(name), initials(name)])).some(name => name.includes(key));
+const matcher = query => { const key = QueenTyping.pick(query, known, plain); return (...names) => !key || names.some(name => name && (plain(name).includes(key) || initials(name).includes(key))); };
 const groups = { materials: "재료", consumables: "소모품", weapons: "무기", armor: "방어구", jewelry: "장신구", other: "기타" };
 
 /* 시세 */
@@ -66,7 +71,7 @@ let market = new Map(), made = new Map();
 const parseDays = text => String(text || "").split("|").map(part => part.split(":")).filter(([date, price]) => /^\d{6}$/.test(date) && price > 0).map(([date, price]) => [date, Number(price)]);
 function useMarket(items) {
   market = new Map(items.map(item => [Number(item.id), { ...item, id: Number(item.id), price: Number(item.price), days: parseDays(item.days) }]));
-  made = new Map();
+  made = new Map(); everyName = null;
 }
 function csv(text) {
   const rows = [[""]];
@@ -93,6 +98,10 @@ const price = id => market.get(id)?.price ?? null;
 const itemName = id => market.get(id)?.ko || game.items[id]?.[0] || "#" + id;
 const itemEnglish = id => game.items[id]?.[1] || market.get(id)?.en || "";
 const seen = id => { const item = market.get(id); return item ? shortDate(item.date || item.days.at(-1)?.[0] || "") : ""; };
+
+// 지금 시세가 없는 아이템. 이름을 적어 찾을 때만 나옵니다.
+const quiet = () => [...game.catalog, ...Object.entries(game.items).map(([id, [ko, en]]) => [Number(id), ko, en, "", 0])].filter(([id], at, all) => !market.has(id) && all.findIndex(row => row[0] === id) === at)
+  .map(([id, ko, en, other, needed]) => ({ id, ko, en, other: other.split("|"), group: needed ? "materials" : "", grade: "", price: null, days: [], shops: 0 }));
 
 const recipesOf = new Map();
 for (const recipe of game.recipes) { if (!recipesOf.has(recipe[0])) recipesOf.set(recipe[0], []); recipesOf.get(recipe[0]).push(recipe); }
@@ -175,18 +184,18 @@ const last = (a, b) => (a == null) - (b == null);
 
 const views = {
   trend: {
-    title: "시세 변동", about: "7일 전과 비교한 시세입니다. 최근 8일 가운데 5일 이상 시세가 잡힌 아이템만 변동을 계산합니다.",
+    title: "시세 변동", about: "7일 전과 비교한 시세입니다. 최근 8일 가운데 5일 이상 시세가 잡힌 아이템만 변동을 계산합니다. 이름으로 찾으면 레시피처럼 지금 매물이 없는 아이템도 나옵니다.",
     tools: () => [control("search", "q", "이름", { input: { placeholder: "이름, 영문, 초성" } }),
       control("select", "group", "분류", { list: { "": "전체", ...groups } }),
       control("select", "sort", "정렬", { list: { up: "많이 오른 순", down: "많이 내린 순", price: "비싼 순", name: "이름순" }, start: "up" }), control("checkbox", "busy", "상점 5곳 이상만", { start: true })],
     draw() {
       const found = matcher(value("q")), sort = value("sort") || "up";
-      const rows = [...market.values()].filter(item => (!value("busy") || item.shops >= 5) && (!value("group") || item.group === value("group")) && found(item.ko, item.en))
+      const asked = !!plain(value("q") || ""), rows = [...market.values(), ...(asked ? quiet() : [])].filter(item => (asked || !value("busy") || item.shops >= 5) && (!value("group") || item.group === value("group")) && found(item.ko, item.en, ...(item.other || [])))
         .map(item => { const old = weekAgo(item); return { item, change: old ? (item.price / old - 1) * 100 : null }; })
-        .sort((a, b) => sort === "name" ? a.item.ko.localeCompare(b.item.ko, "ko") : sort === "price" ? b.item.price - a.item.price
-          : last(a.change, b.change) || (sort === "up" ? b.change - a.change : a.change - b.change));
+        .sort((a, b) => sort === "name" ? a.item.ko.localeCompare(b.item.ko, "ko") : last(a.item.price, b.item.price) || (sort === "price" ? b.item.price - a.item.price : 0)
+          || last(a.change, b.change) || (sort === "up" ? b.change - a.change : a.change - b.change));
       show(["아이템", ">시세", ">7일 변동", "최근 흐름"], rows, ({ item, change }) => el("tr", {}, nameCell(item.ko, item.en, el("small", { textContent: [groups[item.group], item.grade, item.shops > 0 && "상점 " + item.shops + "곳", seen(item.id) && seen(item.id) + " 확인"].filter(Boolean).join(" · ") }), item.id),
-        cell(won(item.price), "n"), cell(change == null ? "거래 적음" : (change > 0 ? "▲ " : change < 0 ? "▼ " : "") + percent(change), "n " + (change > 0 ? "up" : change < 0 ? "down" : "")), cell(spark(item.days))));
+        cell(won(item.price), "n"), cell(item.price == null ? "매물 없음" : change == null ? "거래 적음" : (change > 0 ? "▲ " : change < 0 ? "▼ " : "") + percent(change), "n " + (change > 0 ? "up" : change < 0 ? "down" : "")), cell(spark(item.days))));
     }
   },
   craft: {
@@ -197,11 +206,11 @@ const views = {
       control("checkbox", "all", "시세 없는 제작품도 표시")],
     draw() {
       const found = matcher(value("q")), sort = value("sort") || "profit";
-      const rows = game.recipes.map(recipe => {
+      const asked = !!plain(value("q") || ""), rows = game.recipes.map(recipe => {
         const [id, count, success] = recipe, result = craft(recipe), sell = price(id);
         const known = sell != null && !result.missing.length, profit = known ? sell * count * success / 100 - result.cost : null;
         return { recipe, id, count, success, ...result, sell, profit, rate: known && result.cost ? profit / result.cost * 100 : null };
-      }).filter(row => (value("all") || row.profit != null) && (!value("group") || market.get(row.id)?.group === value("group")) && found(itemName(row.id), itemEnglish(row.id)))
+      }).filter(row => (asked || value("all") || row.profit != null) && (!value("group") || market.get(row.id)?.group === value("group")) && found(itemName(row.id), itemEnglish(row.id), "레시피 - " + itemName(row.id)))
         .sort((a, b) => sort === "name" ? itemName(a.id).localeCompare(itemName(b.id), "ko") : last(a.profit, b.profit) || (sort === "rate" ? b.rate - a.rate : sort === "cost" ? a.cost - b.cost : b.profit - a.profit));
       show(["완성품", ">제작비", ">완성품 시세", ">남는 금액", ">수익률"], rows, row => {
         const parts = el("details", {}, el("summary", { textContent: "재료 " + row.parts.length + "종" }), el("table", {}, el("tbody", {}, ...row.parts.map(part => el("tr", {},

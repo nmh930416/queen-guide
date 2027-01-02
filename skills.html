@@ -45,6 +45,7 @@
   <div id="list" class="list"></div>
   <p class="muted">수치 자료: <a href="https://lineage2wiki.org/c1/class/" target="_blank" rel="noopener">Lineage2Wiki C1</a>. 서버와 다르면 게임을 따르세요. 한글 이름은 영문 발음을 옮긴 것이라 게임과 조금 다를 수 있어 영문 이름을 함께 적었습니다. QueenSight의 ‘직업별 스킬’과 같은 자료입니다.</p>
 </main>
+<script src="typing.js"></script>
 <script src="skills-data.js"></script>
 <script>
 "use strict";
@@ -89,7 +90,7 @@ function inside(skill, steps, mine, next) {
         el("td", { textContent: step[2] }), el("td", { textContent: step[0] }), el("td", {}, rank[1] ? el("b", { textContent: rank[1] + (rank[2] ? " " : "") }) : null, rank[2] || (rank[1] ? "" : "—")), el("td", { className: "n", textContent: rank[3] || "—" }), el("td", { className: "n", textContent: step[3] ? won(step[3]) : "—" })); })))));
 }
 function draw() {
-  const mine = Math.max(0, Math.min(99, Math.floor(Number(get("level").value) || 0))), key = plain(get("find").value), lessons = lessonsOf(job), later = lessons.filter(row => row[0] > mine), next = mine && later.length ? later[0][0] : 0;
+  const mine = Math.max(0, Math.min(99, Math.floor(Number(get("level").value) || 0))), key = QueenTyping.pick(get("find").value, value => Object.values(skills).some(skill => found(skill, value)), plain), lessons = lessonsOf(job), later = lessons.filter(row => row[0] > mine), next = mine && later.length ? later[0][0] : 0;
   const groups = new Map();
   for (const row of lessons) { if (!groups.has(row[1])) groups.set(row[1], []); groups.get(row[1]).push(row); }
   get("races").replaceChildren(...[...new Set(jobs.map(item => item[2]))].map(race => { const button = el("button", { type: "button", textContent: race, onclick: () => choose(jobs.find(item => item[2] === race)) }); button.setAttribute("aria-pressed", race === job[2]); return button; }));

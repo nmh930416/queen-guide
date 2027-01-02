@@ -203,9 +203,10 @@ window.QueenChronicleData={"c1":{"classes":[["fighter","Human Fighter"],["mage",
     outer.append(tools,tally,rows,pages,link(origin+"/"+chapter+"/quests","자료 제공 · L2Hub "+chapter.toUpperCase()));
     let page=0;
     function show() {
-      const q=search.value.trim().toLocaleLowerCase();
+      const words=row=>row.slice(1).flatMap(name=>[name,questName(name)]).join(" ").toLocaleLowerCase();
+      const q=QueenTyping.pick(search.value,v=>window.QueenChronicleData[chapter].quests.some(row=>words(row).includes(v)),v=>v.toLocaleLowerCase());
       const results=window.QueenChronicleData[chapter].quests.filter(row=> {
-        if(q && !row.slice(1).flatMap(name=>[name,questName(name)]).join(" ").toLocaleLowerCase().includes(q)) return false;
+        if(q && !words(row).includes(q)) return false;
         const [min,max]=row[2].split("-").map(Number);
         return !level.value || !min || (Number(level.value)>=min && (!max || Number(level.value)<=max));
       });
@@ -505,7 +506,7 @@ window.QueenChronicleData={"c1":{"classes":[["fighter","Human Fighter"],["mage",
       return nodes;
     }
     function show(){
-      const q=search.value.trim().toLowerCase(), available=[...new Set(entries.map(row=>row.level))].sort((a,b)=>a-b);
+      const q=QueenTyping.pick(search.value,v=>entries.some(row=>row.title.toLowerCase().includes(v)),v=>v.toLowerCase()), available=[...new Set(entries.map(row=>row.level))].sort((a,b)=>a-b);
       const matches=entries.filter(row=>(rank===null||row.level===rank)&&(!q||row.title.toLowerCase().includes(q)));
       const groups=available.map(level=>[level,matches.filter(row=>row.level===level)]).filter(([,rows])=>rows.length);
       levels.replaceChildren(...(available.length?[null,...available].map(level=>button(level??"전체",rank===level,()=>{
@@ -598,7 +599,7 @@ window.QueenChronicleData={"c1":{"classes":[["fighter","Human Fighter"],["mage",
     let page=1, entries=[], hasNext=false, request=0;
     const type=()=>tab==="search"?kindSelect.value:entry[0];
     function show() {
-      const needle=query.value.trim().toLowerCase();
+      const needle=QueenTyping.pick(query.value,v=>entries.some(row=>[row.name,korean(row.name)].join(" ").toLowerCase().includes(v)),v=>v.toLowerCase());
       const found=entries.filter(row=>!needle||[row.name,korean(row.name)].join(" ").toLowerCase().includes(needle));
       count.textContent=found.length+"개 항목 · "+page+"페이지";
       rows.replaceChildren(...found.map(row=>{

@@ -104,6 +104,7 @@ a{color:#56357e}.table-scroll th,table th{background:#f1ebf7;color:#514360;borde
 <script src="api.js"></script>
 <script src="spoil-market.js"></script>
 <script src="looks.js"></script>
+<script src="typing.js"></script>
 <script src="chronicle.js"></script>
 <style>
 @font-face{font-family:"Pretendard Queen";src:url("pretendard.woff2") format("woff2");font-style:normal;font-weight:45 920;font-display:swap}
@@ -1163,7 +1164,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
     }
 
     function search(text="",options={}) {
-      const matches=filterRows(fold(text),options), sort=options.sort || "relevance";
+      const matches=filterRows(QueenTyping.pick(text,v=>filterRows(v,options).length,fold),options), sort=options.sort || "relevance";
       matches.sort((a,b) => (sort==="relevance" ? a.score-b.score : 0) || order(a.row,b.row,sort) ||
         a.score-b.score || stableOrder(a.row,b.row));
       const result=page(matches,options);
@@ -1171,7 +1172,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
     }
 
     function findItems(text="",options={}) {
-      const query=fold(text);
+      const query=QueenTyping.pick(text,v=>[...itemCache.values()].some(item=>Number.isFinite(match(item.key,v))),fold);
       const matches=[];
       for (const item of itemCache.values()) {
         const score=match(item.key,query);
@@ -1182,7 +1183,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
     }
 
     function recommend(text="",options={}) {
-      const query=fold(text);
+      const query=QueenTyping.pick(text,v=>filterRows(v,options).length,fold);
       const metric=options.itemId!=null ? "expected" : "chance";
       const groups=new Map();
       for(const {row} of filterRows(query,options)){
@@ -2323,7 +2324,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
     function results() {
       const container=document.getElementById("item-results");
       if(!container)return;
-      const q=normalize(query),numeric=/^\d+$/.test(q),isInitial=/^[ㄱ-ㅎ]+$/.test(q);
+      const q=QueenTyping.pick(query,v=>catalogue.ordered.some(item=>Number.isFinite(searchScore(item,v,/^\d+$/.test(v),/^[ㄱ-ㅎ]+$/.test(v)))),normalize),numeric=/^\d+$/.test(q),isInitial=/^[ㄱ-ㅎ]+$/.test(q);
       const matches=[];
       for(const item of catalogue.ordered){
         if(facetSelection.obtainable && item.facts?.canGet!==true)continue;
@@ -2661,8 +2662,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       });
     }
     function results() {
-      const key=searchKey(query);
-      const tokens=(query.match(/[\p{L}\p{N}]+/gu)||[]).map(searchKey).filter(t=>knownWords.has(t));
+      const typed=QueenTyping.pick(query,v=>terms.some(term=>Number.isFinite(score(term,searchKey(v),[]))) || topics.some(ref=>ref.phrases.some(p=>p.key.includes(searchKey(v)))) || (v.match(/[\p{L}\p{N}]+/gu)||[]).some(t=>knownWords.has(searchKey(t))));
+      const key=searchKey(typed);
+      const tokens=(typed.match(/[\p{L}\p{N}]+/gu)||[]).map(searchKey).filter(t=>knownWords.has(t));
       const matches=terms.filter(term=>category==="all" || term.group===category)
         .map(term=>({term,rank:score(term,key,tokens)})).filter(hit=>Number.isFinite(hit.rank))
         .sort((a,b)=>a.rank-b.rank || a.term.code.localeCompare(b.term.code,"en"));
@@ -3374,7 +3376,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
     return section("몬스터·사냥터 검색","한글 이름, 초성, 영문명 또는 ID로 찾을 수 있습니다.",'<div class="searchbox"><input type="search" id="query" aria-label="몬스터 또는 사냥터 검색" autocomplete="off" placeholder="예: 그렘린, ㄱㄹㄹ, 말하는 섬" value="'+esc(query)+'"></div><div id="matches"></div>');
   }
   function searchResults(){
-    const q=normalize(query), isInitial=/^[ㄱ-ㅎ]+$/.test(q);
+    const q=QueenTyping.pick(query,v=>pool.some(x=>x.id===v || x.words.some(w=>w.includes(v)) || /^[ㄱ-ㅎ]+$/.test(v) && x.initials.some(w=>w.includes(v))),normalize), isInitial=/^[ㄱ-ㅎ]+$/.test(q);
     const eligible=pool.filter(x=>x.type==="loc" || (!browsingZones && (!settings.undeadOnly || x.row.race.toLowerCase()==="undead")));
     function score(x){
       if(!q)return 1;
