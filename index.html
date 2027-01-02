@@ -103,6 +103,7 @@ a{color:#56357e}.table-scroll th,table th{background:#f1ebf7;color:#514360;borde
 </style>
 <script src="api.js"></script>
 <script src="spoil-market.js"></script>
+<script src="looks.js"></script>
 <script src="chronicle.js"></script>
 <style>
 @font-face{font-family:"Pretendard Queen";src:url("pretendard.woff2") format("woff2");font-style:normal;font-weight:45 920;font-display:swap}
@@ -216,6 +217,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 }
 </style>
 <style>.guide-nav .market-menu{--nav-color:#6b5312;--nav-wash:#fbf4dc}.queen-sidebar .guide-nav .nav-family.market-menu{background:#fbf6e3!important}</style>
+<style>.look{position:relative;float:left;display:grid;place-items:center;width:36px;height:42px;margin:0 9px 2px 0;border:1px solid #cfe0db;border-radius:7px;background:#eef5f3;color:#41615d;font:700 .78rem/1 var(--sans);text-decoration:none;overflow:hidden}.look img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%}.look:hover,.look:focus-visible{border-color:#397272;background:#d4ece4}.look-row{display:flex;align-items:flex-start}.look-row .look{flex:none}.look-row+.look-row{margin-top:5px}.look-large{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:10px 0}.look-large img{display:block;width:150px;height:auto;max-height:240px;object-fit:cover;border-radius:9px}.look-open{display:inline-block;padding:9px 13px;border:1px solid #9cc7bd;border-radius:9px;background:#eef8f5;color:#1f5650;font-weight:700;text-decoration:none}.look-open:hover{background:#d4ece4}.look-large small{color:#536a6c}</style>
 </head>
 <body>
 <a class="skip-to-results" href="#content">본문 바로가기</a>
@@ -1628,7 +1630,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       const rows = visibleRows.map((r,i) => {
         const locations=r.locations || [];
         const places=locations.length?esc(locations[0].name)+(locations.length>1?' 외 '+(locations.length-1)+'곳':''):"위치 보기";
-        return '<tr><td>'+pricedItem(r,true)+(focus?.itemId===r.itemId?'':'<button type="button" class="sp-item-action" data-sp-item="'+i+'" aria-label="'+esc(r.itemName)+' 스포일만 보기">이 아이템만</button>')+'</td><td><span class="sp-lv">'+levelLabel(r)+'</span>'+linkedName("monster",i,r.monsterName,r.monsterEn)+'</td>'+
+        return '<tr><td>'+pricedItem(r,true)+(focus?.itemId===r.itemId?'':'<button type="button" class="sp-item-action" data-sp-item="'+i+'" aria-label="'+esc(r.itemName)+' 스포일만 보기">이 아이템만</button>')+'</td><td>'+QueenLooks.small(chronicle,r.monsterUrl,r.monsterName)+'<span class="sp-lv">'+levelLabel(r)+'</span>'+linkedName("monster",i,r.monsterName,r.monsterEn)+'</td>'+
           '<td><button class="sp-textbtn" data-sp-places="'+i+'">'+places+'</button></td><td class="num">'+quantities(r)+'</td>'+
           '<td class="num positive">'+probability(r)+'</td><td class="num">'+perHundred(r)+'</td></tr>';
       }).join("");
@@ -1673,7 +1675,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       const lines=visibleZones.map((z,i)=>{
         const r=z.best;
         return '<tr><td class="index">'+z.rank+'</td><td>'+linkedName("zone",i,z.location.name,z.location.en)+'<span class="minor">대상 '+fmt(z.monsterCount)+'종</span></td>'+
-          '<td><span class="sp-lv">'+levelLabel(r)+'</span><button class="mon-name" data-sp-zone-mon="'+i+'">'+esc(r.monsterName)+'</button></td>'+
+          '<td>'+QueenLooks.small(chronicle,r.monsterUrl,r.monsterName)+'<span class="sp-lv">'+levelLabel(r)+'</span><button class="mon-name" data-sp-zone-mon="'+i+'">'+esc(r.monsterName)+'</button></td>'+
           '<td>'+pricedItem(r)+(goal?.id===r.itemId?'':'<button type="button" class="sp-item-action" data-sp-zone-item="'+i+'" aria-label="'+esc(r.itemName)+' 목표 지정">목표 지정</button>')+'</td><td class="num positive">'+probability(r)+'</td><td class="num">'+perHundred(r)+'</td></tr>';
       }).join("");
       el.innerHTML='<div class="sp-meta"><strong>'+(goal?itemLabel(goal)+' 추천 사냥터':'레벨별 스포일 사냥터')+'</strong><span>'+fmt(result.total)+'곳</span></div>'+
@@ -1711,9 +1713,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
         '<p class="sp-method">'+(mine?'':'위에서 내 캐릭터 레벨을 입력하면 레벨에 맞는 몬스터만 추천합니다. ')+
         '재료 시세 × 평균 수량 × 스포일 확률을 몬스터 HP로 나눈 값에, 한자리에 모인 대상 몬스터 수를 함께 반영합니다. 15마리면 절반만 인정하고, 그보다 적으면 순위가 크게 내려갑니다. 판매 상점이 3곳 이상인 시세만 씁니다. · '+esc(QueenSpoil.label)+'</p>'+option+controls;
       if(!zones.length){el.innerHTML=head+empty("이 레벨대에는 시세가 확인된 스포일 재료가 없습니다. 레벨 범위를 넓혀 보세요.");return;}
-      const lines=visibleZones.map((z,i)=>'<tr><td class="index">'+z.rank+'</td><td style="min-width:7.5rem">'+linkedName("zone",i,z.location.name,z.location.en)+'<span class="minor">'+link(pointUrl(z.spot),"몰린 곳 지도",true)+'</span></td><td class="num"><strong>'+fmt(z.monsterCount)+'마리</strong><span class="minor">'+(z.monsterCount>=20?'많음':z.monsterCount>=10?'보통':'적음')+'</span></td><td style="min-width:11.5rem">'+
-        z.top.slice(0,4).map((m,k)=>k?'<span class="minor">Lv. '+fmt(m.row.level)+' '+esc(m.row.monsterName)+' '+heads(m.count)+'</span>':
-          '<span class="sp-lv">'+levelLabel(m.row)+'</span><button class="mon-name" data-sp-zone-mon="'+i+'">'+esc(m.row.monsterName)+'</button> <span class="minor">'+heads(m.count)+'</span>').join("")+'</td><td style="min-width:10.5rem">'+
+      const lines=visibleZones.map((z,i)=>'<tr><td class="index">'+z.rank+'</td><td style="min-width:7.5rem">'+linkedName("zone",i,z.location.name,z.location.en)+'<span class="minor">'+link(pointUrl(z.spot),"몰린 곳 지도",true)+'</span></td><td class="num"><strong>'+fmt(z.monsterCount)+'마리</strong><span class="minor">'+(z.monsterCount>=20?'많음':z.monsterCount>=10?'보통':'적음')+'</span></td><td style="min-width:14.5rem">'+
+        z.top.slice(0,4).map((m,k)=>'<div class="look-row">'+QueenLooks.small(chronicle,m.row.monsterUrl,m.row.monsterName)+'<div>'+(k?'<span class="minor">Lv. '+fmt(m.row.level)+' '+esc(m.row.monsterName)+' '+heads(m.count)+'</span>':
+          '<span class="sp-lv">'+levelLabel(m.row)+'</span><button class="mon-name" data-sp-zone-mon="'+i+'">'+esc(m.row.monsterName)+'</button> <span class="minor">'+heads(m.count)+'</span>')+'</div></div>').join("")+'</td><td style="min-width:10.5rem">'+
         z.top[0].goods.slice(0,3).map(g=>'<div>'+itemLabel(catalogue().itemById(g.row.itemId))+' <span class="minor">100마리 '+won(g.value*100)+' 아데나</span></div>').join("")+'</td>'+
         '<td class="num positive">'+won(z.income)+'</td><td class="num">'+won(z.per)+'</td></tr>').join("");
       el.innerHTML=head+'<div class="table-scroll"><table class="sp-table"><thead><tr>'+valueSort.header("rank","추천 순위","rank-col")+valueSort.header("location","사냥터")+
@@ -1752,7 +1754,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
     }
     function drawMembers() {
       const start=memberPage*pageSize;
-      const table=memberSort.rows(members).slice(start,start+pageSize).map(r=>'<tr><td><span class="sp-lv">'+levelLabel(r)+'</span>'+
+      const table=memberSort.rows(members).slice(start,start+pageSize).map(r=>'<tr><td>'+QueenLooks.small(chronicle,r.monsterUrl,r.monsterName)+'<span class="sp-lv">'+levelLabel(r)+'</span>'+
         linkedName("member",r.id,r.monsterName,r.monsterEn)+'</td><td>'+pricedItem(r)+'</td><td class="num">'+probability(r)+'</td><td class="num">'+perHundred(r)+'</td></tr>').join("");
       byId("sp-zone-members").innerHTML=memberSort.controls()+'<div class="table-scroll"><table><thead><tr>'+
         memberSort.header("monster","대상 몬스터")+memberSort.header("item","스포일 아이템")+memberSort.header("chance","스포일 확률","num")+
@@ -1767,7 +1769,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       positionRow=row;
       let body='<div class="detail-head"><div><h2>'+named(row.monsterName,row.monsterEn || row.monsterName)+'</h2>'+
         '<p class="hint">'+chronicle.toUpperCase()+' · '+levelLabel(row)+' · 몬스터 ID '+esc(row.sourceMonsterId)+'</p></div></div>'+
-        '<div class="metric-grid feature-metrics">'+
+        QueenLooks.large(chronicle,row.monsterUrl,row.monsterName)+'<div class="metric-grid feature-metrics">'+
         '<div class="metric"><span>스포일 아이템</span><b>'+pricedItem(row)+'</b></div><div class="metric"><span>스포일 확률</span><b>'+probability(row)+'</b></div><div class="metric"><span>획득 수량</span><b>'+quantities(row)+'</b></div></div>'+
         '<h3 class="subhead">출현 사냥터</h3>';
       if(names.length){
@@ -2399,7 +2401,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
           row.monsterUrl?'<a class="sp-link" href="'+esc(row.monsterUrl)+'" target="_blank" rel="noreferrer">'+esc(row.monsterName)+' ↗</a>':esc(row.monsterName);
         const chance=row.rateAbove100?fmt(row.chancePct,6)+"% (원문)":Number.isFinite(row.chance)?fmt(row.chance*100,6)+"%":"미상";
         const quantity=Number.isFinite(row.min)&&Number.isFinite(row.max)?fmt(row.min)+(row.min===row.max?"":"–"+fmt(row.max)):"미상";
-        return '<tr><td>'+monster+(Number.isFinite(row.level)?'<small class="reward-base">레벨 '+row.level+'</small>':'')+'</td>'+
+        return '<tr><td>'+QueenLooks.small(chronicle,row.monsterUrl || row.monsterId,row.monsterName)+monster+(Number.isFinite(row.level)?'<small class="reward-base">레벨 '+row.level+'</small>':'')+'</td>'+
           '<td>'+esc(row.zoneNames.join(", ")||"위치 미상")+'</td><td class="num">'+quantity+'</td><td class="num">'+chance+'</td></tr>';
       }).join("");
       const other=type==="drop"?"spoil":"drop";
@@ -3244,7 +3246,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
   }
   function monName(m){
     const bossNote=effectivePlayerLevel() && L2Level.isBoss(m)?'<small class="reward-base">보스 · 기본 보상</small>':"";
-    return '<button class="mon-name" data-mon="'+m.npc_id+'">'+named(koMon(m),m.name)+'</button>'+bossNote;
+    return QueenLooks.small(chronicle,m.npc_id,koMon(m))+'<button class="mon-name" data-mon="'+m.npc_id+'">'+named(koMon(m),m.name)+'</button>'+bossNote;
   }
   function monsterLevelCell(m){
     return fmt(m.level)+(settings.playerLevel?'<small class="reward-base">'+levelDifference(m.level)+'</small>':"");
@@ -3546,7 +3548,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       body=back+'<div class="detail-head"><div><h2>'+named(koMon(row),row.name)+'</h2><p class="hint">레벨 '+row.level+' · '+esc(races[row.race] || row.race || "종족 미상")+' · 몬스터 ID '+id+'</p></div>'+addButton(row)+'</div>';
       const locationIndex=L2MonsterLocations.lookup(chronicle,row);
       const town=row.locations.length?'<div class="tag-list">'+row.locations.map(l=>locName(l,true)).join("")+'</div>':'<p class="hint">등록된 출현 지역이 없습니다.</p>';
-      body+='<section class="queen-spawn"><h3>출현 위치</h3>'+town+'<div id="queen-spawn-map" aria-live="polite"></div>'+
+      body+=QueenLooks.large(chronicle,id,koMon(row))+'<section class="queen-spawn"><h3>출현 위치</h3>'+town+'<div id="queen-spawn-map" aria-live="polite"></div>'+
         (locationIndex?'<a class="queen-ref" href="'+esc(locationIndex.url)+'" target="_blank" rel="noreferrer">L2Hub 출현 정보</a>':'')+'</section>';
       body+=levelDetail(r);
       if(!ok)body+='<p class="warning">현재 능력치로 처치할 수 없습니다. 공격력과 공격 속도, 스킬 위력을 확인하세요.</p>';

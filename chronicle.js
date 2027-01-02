@@ -613,7 +613,7 @@ window.QueenChronicleData={"c1":{"classes":[["fighter","Human Fighter"],["mage",
         card.append(stats,map,sourceLink);
         card.addEventListener("toggle",()=>{
           if(!card.open||map.dataset.ready) return;
-          map.dataset.ready="yes";
+          map.dataset.ready="yes";stats.insertAdjacentHTML("beforebegin",QueenLooks.large(chapter,row.href,korean(row.name) || row.name));
           spawn(map,chapter,row.href,row.name,row.level,data=>{
             const names={orgHp:"HP",orgMp:"MP",pAtk:"물리 공격력",mAtk:"마법 공격력",pDef:"물리 방어력",mDef:"마법 저항력",exp:"경험치",sp:"SP"};
             const facts=Object.entries(data.stats??{}).map(([key,value])=>names[key]+" "+value.toLocaleString("ko-KR"));
