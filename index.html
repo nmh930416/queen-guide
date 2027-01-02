@@ -3447,6 +3447,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.</pre></details></footer>
       if(tab==="pc-hunt") QueenGuide.renderTracker(root);
       else if(tab==="material-prices") QueenGuide.renderMaterialPrices(root);
       else if(tab.startsWith("market-")) QueenGuide.renderMarket(root,tab.slice(7));
+      else if(tab==="classes" && chronicle==="c1") QueenGuide.renderMarket(root,"skills");
       else if(tab==="classes") QueenGuide.renderClasses(root,chronicle);
       else if(tab==="quests") QueenGuide.renderQuests(root,chronicle);
       else QueenGuide.renderCatalogue(root,chronicle,tab,settings.playerLevel);

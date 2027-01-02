@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>직업별 스킬</title>
+<style>
+  @font-face{font-family:Pretendard;src:url(pretendard.woff2) format("woff2");font-weight:45 920;font-display:swap}
+  *{box-sizing:border-box}[hidden]{display:none!important}
+  body{margin:0;background:#f5f9f8;color:#173530;font:15px/1.45 Pretendard,system-ui,sans-serif}
+  main{padding:clamp(12px,3vw,24px)}h1{margin:0;font-size:1.5rem}h2{margin:16px 0 0;font-size:1.2rem}
+  .muted,small{color:#4f6964}small{font-size:.84rem}a{color:#14544d}
+  input,select,button{font:inherit;color:inherit;padding:8px 11px;border:1px solid #8fa8a2;border-radius:8px;background:white;max-width:100%}
+  button{cursor:pointer}button:hover{background:#eef6f4}button[aria-pressed=true]{background:#17443d;border-color:#17443d;color:white}
+  :focus-visible{outline:3px solid #7cbcae;outline-offset:1px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:10px 0}.row label{display:grid;gap:3px;font-size:.84rem;color:#4f6964}
+  #level{width:5.5rem}#find{width:min(16rem,82vw)}
+  #plan{margin:4px 0 10px}
+  .list{border:1px solid #cbdad6;border-radius:10px;background:white;overflow:hidden}
+  details+details{border-top:1px solid #e2ebe9}
+  summary{display:grid;grid-template-columns:40px minmax(0,13rem) minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:9px 12px;cursor:pointer;list-style:none}
+  summary::-webkit-details-marker{display:none}summary:hover,details[open]>summary{background:#eef6f4}
+  summary b{font-weight:650}summary small{display:block}summary span{overflow-wrap:anywhere}
+  .icon{width:40px;height:40px;border-radius:6px;background:#17302c url(skill-icons.jpg) no-repeat}
+  .when{text-align:right;white-space:nowrap;grid-column:4;grid-row:1}.note{grid-column:3;grid-row:1}.when small{font-size:.84rem}
+  .next>summary{background:#fbf4dc}.later>summary{color:#5d736e}.later .icon{opacity:.6}
+  .tag{display:inline-block;padding:0 7px;border-radius:99px;background:#8a6410;color:white;font-size:.78rem;font-weight:650}
+  .more{padding:4px 12px 14px 64px}.more p{margin:6px 0}
+  .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;text-align:left;border-top:1px solid #e2ebe9;vertical-align:top}
+  thead th{border:0;background:#e9f2ef;font-size:.86rem;white-space:nowrap}.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  tr.now{background:#fbf4dc}tr.far{color:#5d736e}
+  @media(max-width:620px){summary{grid-template-columns:40px minmax(0,1fr) auto}.when{grid-column:3}.note{grid-column:2/-1;grid-row:2}.more{padding:4px 10px 12px}}
+</style>
+<main>
+  <h1>직업별 스킬</h1>
+  <p class="muted">직업을 고르면 시작 직업부터 배우는 스킬이 모두 나옵니다. 스킬을 누르면 단계별 효과와 MP, SP가 나옵니다.</p>
+  <div id="races" class="row" role="group" aria-label="종족"></div>
+  <div class="row">
+    <label>직업<select id="job"></select></label>
+    <label>내 레벨<input id="level" type="number" inputmode="numeric" min="1" max="80" placeholder="예: 41"></label>
+    <label>찾기<input id="find" type="search" maxlength="30" placeholder="스킬 이름, 효과, 초성"></label>
+  </div>
+  <div id="views" class="row" role="group" aria-label="보기"></div>
+  <h2 id="head"></h2>
+  <p id="plan" role="status"></p>
+  <div id="list" class="list"></div>
+  <p class="muted">수치 자료: <a href="https://lineage2wiki.org/c1/class/" target="_blank" rel="noopener">Lineage2Wiki C1</a>. 서버와 다르면 게임을 따르세요. 한글 이름은 영문 발음을 옮긴 것이라 게임과 조금 다를 수 있어 영문 이름을 함께 적었습니다. QueenSight의 ‘직업별 스킬’과 같은 자료입니다.</p>
+</main>
+<script src="skills-data.js"></script>
+<script>
+"use strict";
+// 스킬: [영문, 한글, 설명, 종류, 그림 번호, 단계[번호, 이름, 효과, MP, HP, 재사용, 거리, 시전]]   배우기: [레벨, 스킬, 단계, SP, 책]   직업: [한글, 영문, 종족, 차수, 다른 이름, 쪽]
+const { skills, learn, jobs, books } = window.QueenSkills;
+const get = id => document.getElementById(id), won = value => new Intl.NumberFormat("ko-KR").format(value);
+const memory = key => { try { return JSON.parse(localStorage.getItem("queen-" + key)); } catch { return null; } };
+const remember = (key, value) => { try { localStorage.setItem("queen-" + key, JSON.stringify(value)); } catch { } };
+const plain = text => String(text).toLowerCase().replace(/[\s\-—:()']/g, "");
+const initials = text => [...plain(text)].map(c => c >= "가" && c <= "힣" ? "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"[Math.floor((c.charCodeAt(0) - 44032) / 588)] : c).join("");
+function el(tag, options = {}, ...children) {
+  const { className, ...rest } = options, node = Object.assign(document.createElement(tag), rest);
+  if (className) node.className = className;
+  node.append(...children.filter(child => child != null));
+  return node;
+}
+const kinds = { A: "액티브", P: "패시브", T: "켜고 끄기" }, views = ["전체", "내 레벨까지", "다음에 배울 것"];
+const jobOf = name => jobs.find(job => job[0] === name);
+let job = jobOf(memory("skills-job")) || jobOf(memory("journey-job")) || jobs[0], view = 0;
+get("level").value = memory("skills-level") || "";
+
+// 앞 직업에서 배운 것까지. 같은 단계를 두 번 배우면 빠른 쪽만 둡니다.
+function lessonsOf([, , , , , pages]) {
+  const all = new Map();
+  for (const row of pages.split(" ").flatMap(page => learn[page])) { const key = row[1] + "/" + row[2], old = all.get(key); if (!old || row[0] < old[0]) all.set(key, row); }
+  return [...all.values()].sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+}
+const words = skill => plain([skill[0], skill[1], ...new Set(skill[5].map(rank => rank[1]))].join(" ")) + "\n" + plain(skill[2]) + "\n" + initials(skill[1]);
+const found = (skill, key) => !key || words(skill).includes(key);
+const span = seconds => seconds < 60 ? Number(seconds.toFixed(1)) + "초" : Math.floor(seconds / 60) + "분" + (seconds % 60 < 1 ? "" : " " + Math.round(seconds % 60) + "초");
+function picture(index) { const node = el("span", { className: "icon" }); node.setAttribute("aria-hidden", "true"); node.style.backgroundPosition = -(index % 20) * 40 + "px " + -Math.floor(index / 20) * 40 + "px"; return node; }
+
+function inside(skill, steps, mine, next) {
+  const rankOf = step => skill[5].find(rank => rank[0] === step[2]), use = rankOf(steps.filter(step => step[0] <= mine).pop() || steps[0]), facts = [kinds[skill[3]]];
+  if (skill[3] === "A") { if (use[5] > 0) facts.push("재사용 " + span(use[5])); if (use[7] > 0) facts.push("시전 " + use[7] + "초"); if (use[6] > 0) facts.push("거리 " + use[6]); }
+  if (use[4] > 0) facts.push("HP " + use[4] + " 소모");
+  const needed = steps.filter(step => step[4]);
+  return el("div", { className: "more" }, el("p", { textContent: facts.join(" · ") }),
+    ...needed.map(step => el("p", {}, "배울 때 필요: " + (books[step[4]] || step[4]) + " (" + step[2] + "단계) ", el("small", { lang: "en", textContent: step[4] }))),
+    el("div", { className: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, ...[["단계", ""], ["레벨", ""], ["효과", ""], ["MP", "n"], ["SP", "n"]].map(([text, className]) => el("th", { scope: "col", textContent: text, className })))),
+      el("tbody", {}, ...steps.map(step => { const rank = rankOf(step); return el("tr", { className: !mine || step[0] <= mine ? "" : step[0] === next ? "now" : "far" },
+        el("td", { textContent: step[2] }), el("td", { textContent: step[0] }), el("td", {}, rank[1] ? el("b", { textContent: rank[1] + (rank[2] ? " " : "") }) : null, rank[2] || (rank[1] ? "" : "—")), el("td", { className: "n", textContent: rank[3] || "—" }), el("td", { className: "n", textContent: step[3] ? won(step[3]) : "—" })); })))));
+}
+function draw() {
+  const mine = Math.max(0, Math.min(99, Math.floor(Number(get("level").value) || 0))), key = plain(get("find").value), lessons = lessonsOf(job), later = lessons.filter(row => row[0] > mine), next = mine && later.length ? later[0][0] : 0;
+  const groups = new Map();
+  for (const row of lessons) { if (!groups.has(row[1])) groups.set(row[1], []); groups.get(row[1]).push(row); }
+  get("races").replaceChildren(...[...new Set(jobs.map(item => item[2]))].map(race => { const button = el("button", { type: "button", textContent: race, onclick: () => choose(jobs.find(item => item[2] === race)) }); button.setAttribute("aria-pressed", race === job[2]); return button; }));
+  get("job").replaceChildren(...["시작 직업", "1차 전직", "2차 전직"].map((label, stage) => el("optgroup", { label }, ...jobs.filter(item => item[2] === job[2] && item[3] === stage).map(item => el("option", { value: item[0], textContent: item[0] + " (" + item[1] + ")" })))));
+  get("job").value = job[0];
+  get("views").replaceChildren(...views.map((text, i) => { const button = el("button", { type: "button", textContent: text, onclick: () => { view = i; if (i && !Number(get("level").value)) get("level").focus(); draw(); } }); button.setAttribute("aria-pressed", i === view); return button; }));
+  get("head").textContent = job[0] + " (" + job[1] + ") · 스킬 " + groups.size + "개";
+  const shown = [...groups].filter(([id, steps]) => found(skills[id], key) && (!mine || view === 0 || (view === 1 ? steps[0][0] <= mine : steps.some(step => step[0] === next))));
+  const coming = lessons.filter(row => row[0] === next), sp = coming.reduce((sum, row) => sum + row[3], 0);
+  const others = key && !shown.length ? jobs.filter(item => item !== job && lessonsOf(item).some(row => found(skills[row[1]], key))) : [];
+  get("plan").textContent = key && !shown.length ? [...groups.keys()].some(id => found(skills[id], key)) ? "지금 고른 보기에는 없습니다. ‘전체’를 누르세요." : others.length ? "이 직업에는 없습니다. 배우는 직업: " + others.slice(0, 5).map(item => item[0]).join(", ") + (others.length > 5 ? " 외 " + (others.length - 5) : "") : "찾는 스킬이 없습니다."
+    : !mine ? "내 레벨을 적으면 다음에 배울 스킬과 필요한 SP가 나옵니다." : !next ? "이 직업의 스킬을 모두 배울 수 있는 레벨입니다."
+      : "다음은 레벨 " + next + " · 스킬 " + new Set(coming.map(row => row[1])).size + "개 · " + (sp ? "모두 배우면 SP " + won(sp) : "SP가 들지 않습니다");
+  get("list").hidden = !shown.length;
+  get("list").replaceChildren(...shown.map(([id, steps]) => {
+    const skill = skills[id], have = steps.filter(step => step[0] <= mine).length, fresh = next > 0 && steps.some(step => step[0] === next);
+    const node = el("details", { className: !mine ? "" : fresh ? "next" : have ? "" : "later" }, el("summary", {}, picture(skill[4]), el("span", {}, el("b", { textContent: skill[1] }), el("small", { lang: "en", textContent: skill[0] })),
+      el("span", { className: "when" }, fresh ? el("span", { className: "tag", textContent: "다음" }) : null, fresh ? " " : null, "레벨 " + (fresh ? next : steps[0][0]), el("small", { textContent: mine ? have + "/" + steps.length + "단계" : steps.length + "단계" })), el("span", { className: "note", textContent: skill[2] })));
+    node.addEventListener("toggle", () => { if (node.open && node.children.length === 1) node.append(inside(skill, steps, mine, next)); });
+    return node;
+  }));
+}
+function choose(next) { job = next; remember("skills-job", job[0]); draw(); }
+get("job").addEventListener("change", () => choose(jobOf(get("job").value)));
+get("level").addEventListener("input", () => { remember("skills-level", get("level").value); draw(); });
+get("find").addEventListener("input", draw);
+draw();
+</script>
+</html>
